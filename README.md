@@ -50,6 +50,32 @@ FlowGUI/
 5. **Generate Code**: Click the "Generate Code" button to get the Java code
 6. **Export**: Save your project or export the generated code
 
+## Forge/NeoForge support
+
+Forge and NeoForge code uses official Mojang names (`GuiGraphics`, `Component`, `EditBox`, ...). Fabric code uses Yarn names (`DrawContext`, `Text`, ...).
+
+The all-elements test screen (`npm run samples`) compiles against:
+
+| Loader | Minecraft | Built with |
+|---|---|---|
+| Forge | 1.20.1 | 47.4.10 |
+| NeoForge | 1.21.1 (pick "1.21") | 21.1.176 |
+| Forge | 1.19.4 | 45.4.5 |
+| Forge | 1.18.2 | 40.3.12 |
+| Fabric | 1.21.1 (pick "1.21") | Yarn 1.21.1+build.3 |
+
+Forge 1.16.5 is generated but has not been compiled. The test screens have not been opened in a running game yet.
+
+Known gaps:
+
+- **ENTITY**: the `InventoryScreen` call is written as a comment. Supply a `LivingEntity` and uncomment it.
+- **Rounded corners and backdrop blur**: not generated, because they need shaders.
+- **DROPDOWN**: drawn only. Opening, closing and clicking options are not generated.
+- **BUTTON with an image**: generates a plain `Button`, not an `ImageButton` or `WidgetSprites` button.
+- **GLOW and BORDER_PULSE hover effects**: generate a comment only.
+- **Uploaded images**: referenced as `MOD_ID:textures/gui/<name>.png`. Set `MOD_ID` and copy the PNG into your mod's assets.
+- **Package line**: the generated file has no `package` line. Add your own.
+
 ## 🤖 AI Features
 
 FlowGUI includes AI-powered features to enhance your workflow:

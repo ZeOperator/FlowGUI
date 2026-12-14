@@ -27,3 +27,5 @@ dist-ssr
 dist-electron/
 dist/electron
 win-unpacked/
+# Output of npm run samples
+samples/
