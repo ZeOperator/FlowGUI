@@ -64,7 +64,7 @@ The all-elements test screen (`npm run samples`) compiles against:
 | Forge | 1.18.2 | 40.3.12 |
 | Fabric | 1.21.1 (pick "1.21") | Yarn 1.21.1+build.3 |
 
-Forge 1.16.5 is generated but has not been compiled. The test screens have not been opened in a running game yet.
+Forge 1.16.5 is generated but has not been compiled. On Forge 1.20.1 and NeoForge 1.21.1 both layouts were also opened in `runClient`: they render without errors, images keep their transparency, panels sit behind widgets, and tooltips draw on top.
 
 Known gaps:
 
@@ -75,6 +75,7 @@ Known gaps:
 - **GLOW and BORDER_PULSE hover effects**: generate a comment only.
 - **Uploaded images**: referenced as `MOD_ID:textures/gui/<name>.png`. Set `MOD_ID` and copy the PNG into your mod's assets.
 - **Package line**: the generated file has no `package` line. Add your own.
+- **Responsive layout**: each element is anchored on its own (left, center or right third of the design). Elements inside a panel do not follow the panel, and on a window smaller than the design size, elements anchored to different thirds can overlap.
 
 ## 🤖 AI Features
 
