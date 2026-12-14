@@ -34,11 +34,9 @@ export const analyzeGuiWithGemini = async (elements: GuiElement[], settings: Pro
   `;
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-    });
-    return response.text || "No response generated.";
+    // ai.models.generateContent is the @google/genai API; this project depends on @google/generative-ai.
+    const result = await ai.getGenerativeModel({ model: 'gemini-2.5-flash' }).generateContent(prompt);
+    return result.response.text() || "No response generated.";
   } catch (error) {
     console.error("Gemini API Error:", error);
     return "Failed to analyze the GUI. Please try again later.";
