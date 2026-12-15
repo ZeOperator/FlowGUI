@@ -23,24 +23,8 @@ export const getPosCode = (val: number, size: number, totalSize: number, isX: bo
 export const jstr = (s: string | undefined) =>
   `"${(s ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, '\\n')}"`;
 
-// Accepts #rgb, #rrggbb, #rrggbbaa, rgb(), rgba(); returns a Java int literal 0xAARRGGBB
-export const argbLiteral = (color: string | undefined, opacity: number = 1, fallback: number = 0xFFFFFF): string => {
-  let rgb = fallback;
-  let a = 1;
-  const c = (color ?? '').trim();
-  const m = c.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/i);
-  if (m) {
-    rgb = ((+m[1] & 255) << 16) | ((+m[2] & 255) << 8) | (+m[3] & 255);
-    if (m[4] !== undefined) a = parseFloat(m[4]);
-  } else if (c) {
-    let h = c.replace('#', '');
-    if (/^[0-9a-f]{3}$/i.test(h)) h = h.split('').map(ch => ch + ch).join('');
-    if (/^[0-9a-f]{8}$/i.test(h)) { a = parseInt(h.slice(6), 16) / 255; h = h.slice(0, 6); }
-    if (/^[0-9a-f]{6}$/i.test(h)) rgb = parseInt(h, 16);
-  }
-  const alpha = Math.round(Math.max(0, Math.min(1, a * (opacity ?? 1))) * 255);
-  return '0x' + ((((alpha & 255) << 24) | rgb) >>> 0).toString(16).toUpperCase().padStart(8, '0');
-};
+// 0xAARRGGBB colour as a Java int literal
+export const hex = (c: number) => '0x' + (c >>> 0).toString(16).toUpperCase().padStart(8, '0');
 
 // "minecraft:diamond_sword" or "diamond_sword" -> DIAMOND_SWORD, the Items field name
 export const itemField = (itemId?: string) =>

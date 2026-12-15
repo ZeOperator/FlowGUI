@@ -69,15 +69,19 @@ The all-elements test screen (`npm run samples`) compiles against:
 
 On Forge 1.20.1 and NeoForge 1.21.1 both layouts were also opened in `runClient`: they render without errors, images keep their transparency, panels sit behind widgets, and tooltips draw on top.
 
-`npm run check` runs the asserts for saved files, undo history and target rules.
+The runClient test also loads a world and opens the screen again, so the Entity element is drawn there (it needs a world, and draws nothing on the title screen).
+
+`npm run check` runs the asserts for saved files, undo history, target rules and element appearance.
+
+### Preview and game
+
+The preview draws what the generated code draws: `services/appearance.ts` decides it for both. Buttons, image buttons, input fields, checkboxes, sliders and dropdowns are vanilla widgets, drawn the vanilla way; only their position, size, text and shadow (and an image button's image) come from your design. A Dropdown exports as a vanilla `CycleButton` that shows "Label: option" and steps through the options on each click. An image button is a vanilla button with its image drawn on top.
 
 Known gaps:
 
-- **ENTITY**: the `InventoryScreen` call is written as a comment. Supply a `LivingEntity` and uncomment it.
-- **Rounded corners and backdrop blur**: not generated, because they need shaders.
-- **DROPDOWN**: drawn only. Opening, closing and clicking options are not generated.
-- **BUTTON with an image**: generates a plain `Button`, not an `ImageButton` or `WidgetSprites` button.
-- **GLOW and BORDER_PULSE hover effects**: generate a comment only.
+- **Unexportable effects**: rounded corners, backdrop blur, glow and brightness on hover, the Modern and Mono fonts, horizontal gradients and shadow blur. The game cannot draw them, so the preview leaves them out and the Inspector marks them "won't export".
+- **Items and entities in the preview**: drawn as stand-ins, because the editor has no game assets.
+- **On Change events**: can be set on checkboxes, sliders and input fields, but are not generated.
 - **Uploaded images**: referenced as `MOD_ID:textures/gui/<name>.png`. Copy the PNG to the path the generated comment gives.
 - **Responsive layout**: each element is anchored on its own (left, center or right third of the design). Elements inside a panel do not follow the panel, and on a window smaller than the design size, elements anchored to different thirds can overlap.
 

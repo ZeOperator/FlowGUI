@@ -37,7 +37,7 @@ The interface is divided into three main sections:
 ### 1. Sidebar (Left)
 The Sidebar contains your toolset and project controls.
 - **Tools**: Select, Move.
-- **Controls**: Add interactive elements like Buttons, Checkboxes, Switches, Sliders, and Input Fields.
+- **Controls**: Add interactive elements like Buttons, Image Buttons, Checkboxes, Sliders, Input Fields and Dropdowns.
 - **Visuals**: Add static elements like Labels and Images.
 - **Containers**: Add Panels and Slots for inventory-like interfaces.
 - **Footer**: Access Project Settings, Export/Import screens, and open data folders.
@@ -62,23 +62,25 @@ The Inspector allows you to fine-tune the selected element. It has four tabs:
 
 ### Element Types
 FlowGUI supports a variety of standard Minecraft GUI elements:
-- **Button**: Standard Minecraft button. Supports text, icons, and custom styling.
-- **Label**: Text labels with support for Minecraft font, Modern font (Inter), or Monospace.
+- **Button**: Standard Minecraft button. An **Image Button** is a button drawn as its image.
+- **Label**: Text in the Minecraft font.
 - **TextField**: Input fields for user text entry.
-- **Checkbox / Switch**: Boolean toggles.
+- **Checkbox**: Boolean toggle.
 - **Slider**: Numeric value selectors.
-- **Panel**: Background containers, useful for grouping elements or creating "glass" effects.
+- **Dropdown**: Exported as a vanilla cycle button that shows "Label: option" and moves to the next option on each click.
+- **Panel**: Background containers for grouping elements.
 - **Slot**: Item slots, typically used in inventory GUIs.
 - **Image**: Display textures or external images.
 
 ### Styling System
-FlowGUI offers a powerful styling engine that goes beyond vanilla Minecraft:
+The preview draws what the game will draw. Buttons, input fields, checkboxes, sliders and dropdowns are vanilla widgets: Minecraft draws them itself, so only their position, size, text and shadow are yours. Everything else can be styled:
 - **Colors**: Full RGB/Hex color support with opacity.
-- **Gradients**: Create vertical or horizontal gradients for backgrounds and buttons.
-- **Shadows**: Add drop shadows with customizable blur, offset, and color.
-- **Borders**: Add borders with custom width and color.
-- **Rounded Corners**: Modernize your UI with adjustable border radius.
-- **Glassmorphism**: Apply backdrop blur (requires shader support in-game) for a frosted glass effect.
+- **Gradients**: Top-to-bottom gradients for panels and slots.
+- **Shadows**: Hard-edged drop shadows with offset and color.
+- **Borders**: Borders with custom width and color, optionally changing color on hover.
+- **Hover effects**: Scale, lift or slide an element while the mouse is over it.
+
+Some settings have no in-game equivalent: rounded corners, backdrop blur, glow and brightness on hover, the Modern and Mono fonts, horizontal gradients and shadow blur. The Inspector marks them "won't export" and the preview leaves them out.
 
 ### Layout Tools
 - **Alignment**: Quickly align elements to the center, edges, or specific quadrants of the screen.

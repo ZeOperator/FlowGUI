@@ -1,6 +1,6 @@
 import React from 'react';
 import { ElementType, GuiElement } from '../types';
-import { MousePointer2, Type, Box, Grip, Image as ImageIcon, SlidersHorizontal, CheckSquare, Grid3x3, Settings, Monitor, Layers, MousePointerClick, ToggleRight, FolderOpen } from 'lucide-react';
+import { MousePointer2, Type, Box, Grip, Image as ImageIcon, SlidersHorizontal, CheckSquare, Grid3x3, Settings, Monitor, Layers, MousePointerClick, MousePointerSquare, FolderOpen } from 'lucide-react';
 
 const sidebarLogo = new URL('../icon.ico', import.meta.url).href;
 
@@ -76,9 +76,9 @@ const Sidebar: React.FC<SidebarProps> = ({
               onClick={() => onAddElement(ElementType.CHECKBOX)}
             />
             <ToolButton
-              icon={<ToggleRight size={18} />}
-              label="Switch"
-              onClick={() => onAddElement(ElementType.CHECKBOX, { variant: 'SWITCH', width: 40, height: 20, label: 'Toggle' })}
+              icon={<MousePointerSquare size={18} />}
+              label="Image Button"
+              onClick={() => onAddElement(ElementType.BUTTON, { variant: 'ICON', width: 20, height: 20, label: 'Image Button' })}
             />
             <ToolButton
               icon={<SlidersHorizontal size={18} />}

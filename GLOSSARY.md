@@ -15,7 +15,7 @@ One thing placed on a screen, such as a panel, label, image or button.
 _Avoid_: component, control
 
 **Widget**:
-An element that Minecraft draws and handles input for itself: button, text field, checkbox, slider.
+An element that Minecraft draws and handles input for itself: button, image button, text field, checkbox, slider, dropdown. Only its position, size, text, shadow and (for an image button) image come from the screen's design.
 _Avoid_: control
 
 **Preview**:
@@ -23,7 +23,7 @@ The editor's drawing of a screen. The game is the reference: when the preview an
 _Avoid_: canvas render, mockup
 
 **Unexportable effect**:
-A style the editor offers that generated code does not reproduce, such as glow, border pulse, backdrop blur or rounded corners.
+A style the editor offers that the game cannot draw: rounded corners, backdrop blur, glow or brightness on hover, the Modern and Mono fonts, horizontal gradients and shadow blur. The preview leaves it out and the Inspector marks it "won't export".
 _Avoid_: unsupported feature
 
 **Session state**:

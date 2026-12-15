@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS } from '../services/target';
 import { ActionType, ElementType, EventType, GuiElement, McVersion, ModLoader, ProjectSettings } from '../types';
 
 const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
-const hover = (type: 'LIFT' | 'SCALE' | 'GLOW') =>
+const hover = (type: 'LIFT' | 'SCALE' | 'GLOW' | 'BORDER_PULSE') =>
   ({ enabled: true, type, duration: 0.2, scale: 1.1, liftAmount: 2, slideAmount: 0, glowColor: '#ffffff', glowBlur: 4, brightness: 1 });
 const click = (type: ActionType, value: string) => ({ [EventType.ON_CLICK]: { type, value } });
 
@@ -38,7 +38,9 @@ const ELEMENTS: GuiElement[] = [
   el(ElementType.ENTITY, 190, 140, 30, 50, { entityType: 'zombie' }),
   el(ElementType.PROGRESS_BAR, 20, 195, 100, 10, { progress: 65, color: '#00FF00', borderWidth: 1, borderColor: '#000000' }),
   el(ElementType.SCROLL_PANEL, 300, 130, 150, 100, { color: '#000000', opacity: 0.5, borderWidth: 1, borderColor: '#ffffff' }),
-  el(ElementType.DROPDOWN, 130, 195, 100, 20, { label: 'Select...', options: ['One', 'Two'] }),
+  el(ElementType.DROPDOWN, 130, 195, 100, 20, { label: 'Mode', options: ['One', 'Two'] }),
+  el(ElementType.BUTTON, 410, 20, 20, 20, { label: 'Icon', variant: 'ICON', texturePath: 'minecraft:textures/gui/presets/isles.png' }),
+  el(ElementType.PANEL, 240, 195, 50, 20, { color: '#202020', borderWidth: 1, borderColor: '#808080', hover: hover('BORDER_PULSE') }),
 ];
 
 // [loader, version, mod id of the test MDK]

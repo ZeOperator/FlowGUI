@@ -172,33 +172,15 @@ const App: React.FC = () => {
   const handleAddElement = (type: ElementType, extraProps: Partial<GuiElement> = {}) => {
     if (isPreview) return;
 
-    const defaults = DEFAULT_ELEMENT_PROPS[type];
     const id = generateId();
-
     const newElement: GuiElement = {
+      ...structuredClone(DEFAULT_ELEMENT_PROPS[type]),
       id,
       type,
       x: 20 + (activeScreen.elements.length * 10),
       y: 20 + (activeScreen.elements.length * 10),
-      width: defaults.width || 50,
-      height: defaults.height || 50,
-      label: defaults.label,
-      color: defaults.color,
-      borderRadius: defaults.borderRadius,
-      opacity: defaults.opacity,
-      rotation: defaults.rotation || 0,
-      variant: extraProps.variant || defaults.variant,
-      checked: defaults.checked,
-      min: defaults.min,
-      max: defaults.max,
-      value: defaults.value,
-      step: defaults.step,
-      texturePath: defaults.texturePath,
       variableName: `${type.toLowerCase()}_${activeScreen.elements.length + 1}`,
       ...extraProps,
-      ...defaults.hover && { hover: defaults.hover },
-      ...defaults.gradient && { gradient: defaults.gradient },
-      ...defaults.shadow && { shadow: defaults.shadow }
     };
 
     updateActiveScreen(s => record(s, [...s.elements, newElement]));

@@ -1,5 +1,6 @@
 import { GuiElement, ElementType, ProjectSettings, McVersion, ModLoader, EventType, ActionType, EventAction } from '../types';
-import { argbLiteral, getPosCode, itemField, jstr, ScreenRef } from './javaCode';
+import { getPosCode, hex, itemField, jstr, ScreenRef } from './javaCode';
+import { resolveAppearance, UNEXPORTABLE_LABEL } from './appearance';
 import { atLeast } from './target';
 
 // Writes one Screen class in Mojang names for every loader (docs/adr/0001), Minecraft 1.18.2 - 1.21.x.
@@ -20,6 +21,7 @@ const getFlags = (s: ProjectSettings) => {
     checkboxBuilder: at(McVersion.V1_20_4),   // Checkbox.builder (1.20.3)
     rlFactory: at(McVersion.V1_21),           // ResourceLocation.fromNamespaceAndPath (1.21), else constructor
     poseItemRender: s.version === McVersion.V1_19_4, // only 1.19.4: renderAndDecorateItem(PoseStack, stack, x, y)
+    poseEntityRender: s.version === McVersion.V1_19_4, // only 1.19.4: renderEntityInInventoryFollowsMouse(PoseStack, ...)
     staticScissor: s.version === McVersion.V1_19_4,  // only 1.19.4: GuiComponent.enableScissor
     sendCommand: at(McVersion.V1_19_4),       // player.connection.sendCommand (1.19), else player.chat("/...")
   };
@@ -45,8 +47,6 @@ const resolveTexture = (el: GuiElement, modId: string): { ns: string | null; pat
     note: tp ? `Copy your image to src/main/resources/assets/${modId}/${path}` : `No image set: put a PNG at assets/${modId}/${path}`,
   };
 };
-
-const WIDGET_TYPES = [ElementType.BUTTON, ElementType.TEXT_FIELD, ElementType.CHECKBOX, ElementType.SLIDER];
 
 export function generateJavaCode(
   elements: GuiElement[],
@@ -146,11 +146,34 @@ export function generateJavaCode(
     };
   };
 
+  type Geom = ReturnType<typeof geom>;
+
+  // ---- Textures ------------------------------------------------------------------
+  const textureConsts: string[] = [];
+  let usesModId = false;
+  const textureConst = (el: GuiElement) => {
+    need('net.minecraft.resources.ResourceLocation', 'com.mojang.blaze3d.systems.RenderSystem');
+    const t = resolveTexture(el, settings.modId);
+    if (!t.ns) usesModId = true;
+    const name = `${toConstName(el.variableName)}_TEXTURE`;
+    textureConsts.push(`    private static final ResourceLocation ${name} = ${rlExpr(t.ns ? jstr(t.ns) : 'MOD_ID', t.path)};${t.note ? ' // ' + t.note : ''}`);
+    return name;
+  };
+  // Stretches the whole texture over the box; opacity below 1 fades it.
+  const blit = (tex: string, g: Geom, opacity: number): string[] => {
+    const out = [`${I}RenderSystem.enableBlend();`];
+    if (opacity < 1) out.push(`${I}RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, ${opacity}F);`);
+    if (f.gfx) out.push(`${I}g.blit(${tex}, ${g.x}, ${g.y}, 0.0F, 0.0F, ${g.w}, ${g.h}, ${g.w}, ${g.h});`);
+    else out.push(`${I}RenderSystem.setShaderTexture(0, ${tex});`, `${I}blit(poseStack, ${g.x}, ${g.y}, 0.0F, 0.0F, ${g.w}, ${g.h}, ${g.w}, ${g.h});`);
+    if (opacity < 1) out.push(`${I}RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);`);
+    out.push(`${I}RenderSystem.disableBlend();`);
+    return out;
+  };
+
   // ---- Fields & init -------------------------------------------------------------
   const fields: string[] = [];
-  const textureConsts: string[] = [];
   const initLines: string[] = [];
-  let usesModId = false;
+  const overlayBlocks: string[] = []; // drawn after the widgets
 
   for (const el of elements) {
     const g = geom(el);
@@ -164,7 +187,8 @@ export function generateJavaCode(
           ? `Button.builder(${lit(jstr(el.label))}, ${onPress}).bounds(${g.x}, ${g.y}, ${g.w}, ${g.h}).build()`
           : `new Button(${g.x}, ${g.y}, ${g.w}, ${g.h}, ${lit(jstr(el.label))}, ${onPress})`;
         initLines.push(`${I}this.addRenderableWidget(${btn});`);
-        if (el.texturePath) initLines.push(`${I}// Button "${v}" has an image in FlowGUI; vanilla Button draws its own sprite. Use ImageButton for a textured button.`);
+        // An image button: the vanilla button takes the clicks, its image is drawn over it
+        if (el.variant === 'ICON') overlayBlocks.push([`${I}// ${v}: image over its button`, ...blit(textureConst(el), g, 1)].join('\n'));
         break;
       }
       case ElementType.TEXT_FIELD:
@@ -196,107 +220,102 @@ ${I}};`);
         initLines.push(`${I}this.addRenderableWidget(this.${v});`);
         break;
       }
-      case ElementType.IMAGE: {
-        need('net.minecraft.resources.ResourceLocation', 'com.mojang.blaze3d.systems.RenderSystem');
-        const t = resolveTexture(el, settings.modId);
-        if (!t.ns) usesModId = true;
-        const ns = t.ns ? jstr(t.ns) : 'MOD_ID';
-        textureConsts.push(`    private static final ResourceLocation ${toConstName(v)}_TEXTURE = ${rlExpr(ns, t.path)};${t.note ? ' // ' + t.note : ''}`);
+      case ElementType.DROPDOWN: {
+        // A vanilla CycleButton: shows "Label: option" and steps to the next option on each click
+        need('net.minecraft.client.gui.components.CycleButton');
+        const options = (el.options ?? []).map(o => o.trim()).filter(Boolean);
+        const values = (options.length ? options : [el.label ?? '']).map(jstr).join(', ');
+        fields.push(`    private CycleButton<String> ${v};`);
+        initLines.push(`${I}this.${v} = CycleButton.<String>builder(value -> ${lit('value')}).withValues(${values}).create(${g.x}, ${g.y}, ${g.w}, ${g.h}, ${lit(jstr(el.label))});`);
+        initLines.push(`${I}this.addRenderableWidget(this.${v});`);
+        break;
+      }
+      case ElementType.ENTITY: {
+        need('net.minecraft.world.entity.LivingEntity');
+        fields.push(`    private LivingEntity ${v};`);
+        const id = (el.entityType || 'zombie').trim().toLowerCase();
+        const full = id.includes(':') ? id : `minecraft:${id}`;
+        initLines.push(`${I}// null outside a world (on the title screen, for example); nothing is drawn then`);
+        if (full === 'minecraft:player') {
+          initLines.push(`${I}this.${v} = this.minecraft.player;`);
+        } else {
+          need('net.minecraft.world.entity.EntityType');
+          initLines.push(`${I}this.${v} = this.minecraft.level == null ? null : EntityType.byString(${jstr(full)})
+${I}        .map(type -> type.create(this.minecraft.level))
+${I}        .filter(e -> e instanceof LivingEntity).map(e -> (LivingEntity) e).orElse(null);`);
+        }
         break;
       }
     }
   }
 
-  // ---- Per-element drawing ---------------------------------------------------------
+  // ---- Per-element drawing: what services/appearance.ts resolves --------------------
   const bodyBlocks: string[] = [];
   const tooltipBlocks: string[] = [];
 
   for (const el of elements) {
     const g = geom(el);
     const v = el.variableName;
-    const isWidget = WIDGET_TYPES.includes(el.type);
+    const a = resolveAppearance(el);
     const out: string[] = [`${I}// ${el.type}: ${v}`];
     const pushes: string[] = [];
+    const hovered = `${v}Hovered`;
+    const pulse = a.border !== null && a.border.hoverColor !== a.border.color;
 
-    // Hover
-    const hover = el.hover?.enabled && el.hover.type !== 'NONE' ? el.hover : undefined;
-    if (hover && !isWidget) {
-      out.push(`${I}boolean ${v}Hovered = mouseX >= ${g.x} && mouseX < ${g.x2} && mouseY >= ${g.y} && mouseY < ${g.y2};`);
-      if (hover.type === 'LIFT' || hover.type === 'SLIDE_RIGHT' || hover.type === 'SCALE') {
-        out.push(`${I}${pose}.pushPose();`);
-        pushes.push(`${I}${pose}.popPose();`);
-        if (hover.type === 'LIFT') out.push(`${I}if (${v}Hovered) ${pose}.translate(0, -${hover.liftAmount ?? 2}, 0);`);
-        if (hover.type === 'SLIDE_RIGHT') out.push(`${I}if (${v}Hovered) ${pose}.translate(${hover.slideAmount ?? 2}, 0, 0);`);
-        if (hover.type === 'SCALE') {
-          const s = hover.scale ?? 1.05;
-          out.push(`${I}if (${v}Hovered) {`);
-          out.push(`${I}    ${pose}.translate(${g.cx}, ${g.cy}, 0);`);
-          out.push(`${I}    ${pose}.scale(${s}F, ${s}F, 1.0F);`);
-          out.push(`${I}    ${pose}.translate(-${g.cx}, -${g.cy}, 0);`);
-          out.push(`${I}}`);
-        }
+    for (const effect of a.unexportable) out.push(`${I}// Not drawn: ${UNEXPORTABLE_LABEL[effect]}`);
+
+    if (a.hover || pulse) out.push(`${I}boolean ${hovered} = mouseX >= ${g.x} && mouseX < ${g.x2} && mouseY >= ${g.y} && mouseY < ${g.y2};`);
+    if (a.hover) {
+      out.push(`${I}${pose}.pushPose();`);
+      pushes.push(`${I}${pose}.popPose();`);
+      if (a.hover.scale !== 1) {
+        const s = a.hover.scale;
+        out.push(`${I}if (${hovered}) {`, `${I}    ${pose}.translate(${g.cx}, ${g.cy}, 0);`, `${I}    ${pose}.scale(${s}F, ${s}F, 1.0F);`,
+          `${I}    ${pose}.translate(-${g.cx}, -${g.cy}, 0);`, `${I}}`);
       } else {
-        out.push(`${I}// Hover effect ${hover.type} has no direct vanilla equivalent; use ${v}Hovered to draw it yourself.`);
+        out.push(`${I}if (${hovered}) ${pose}.translate(${a.hover.dx}, ${a.hover.dy}, 0);`);
       }
     }
 
     // Rotation (around element centre)
-    if (el.rotation && el.rotation !== 0 && !isWidget) {
-      out.push(`${I}${pose}.pushPose();`);
-      out.push(`${I}${pose}.translate(${g.cx}, ${g.cy}, 0);`);
-      out.push(`${I}${rotate(el.rotation)}`);
-      out.push(`${I}${pose}.translate(-${g.cx}, -${g.cy}, 0);`);
+    if (a.rotation !== 0) {
+      out.push(`${I}${pose}.pushPose();`, `${I}${pose}.translate(${g.cx}, ${g.cy}, 0);`, `${I}${rotate(a.rotation)}`, `${I}${pose}.translate(-${g.cx}, -${g.cy}, 0);`);
       pushes.push(`${I}${pose}.popPose();`);
     }
 
-    // Shadow
-    if (el.shadow?.enabled) {
-      const sx = Math.round(el.shadow.xOffset ?? 0), sy = Math.round(el.shadow.yOffset ?? 0);
-      const [ax, ay] = g.at(sx, sy);
-      const [bx, by] = g.at(g.w + sx, g.h + sy);
-      out.push(`${I}${fill(ax, ay, bx, by, argbLiteral(el.shadow.color, 0.5, 0x000000))} // shadow`);
+    if (a.shadow) {
+      const [ax, ay] = g.at(a.shadow.dx, a.shadow.dy);
+      const [bx, by] = g.at(g.w + a.shadow.dx, g.h + a.shadow.dy);
+      out.push(`${I}${fill(ax, ay, bx, by, hex(a.shadow.color))} // shadow`);
     }
 
-    if (el.backdropBlur && el.backdropBlur > 0) {
-      out.push(`${I}// Backdrop blur (${el.backdropBlur}px) needs a custom shader; not generated.`);
-    }
-
-    const color = argbLiteral(el.color, el.opacity ?? 1);
+    const { top, bottom } = a.fill;
+    const box = top === bottom ? fill(g.x, g.y, g.x2, g.y2, hex(top)) : gradient(g.x, g.y, g.x2, g.y2, hex(top), hex(bottom));
     switch (el.type) {
       case ElementType.PANEL:
-      case ElementType.SLOT:
-        if (el.gradient?.enabled) {
-          if (el.gradient.direction === 'horizontal') out.push(`${I}// fillGradient is vertical only; horizontal gradient drawn vertically.`);
-          out.push(`${I}${gradient(g.x, g.y, g.x2, g.y2, argbLiteral(el.gradient.startColor, el.opacity ?? 1), argbLiteral(el.gradient.endColor, el.opacity ?? 1))}`);
-        } else {
-          out.push(`${I}${fill(g.x, g.y, g.x2, g.y2, color)}`);
-        }
+        out.push(`${I}${box}`);
         break;
+
+      case ElementType.SLOT: {
+        // The vanilla slot edge: dark top and left, white bottom and right
+        const [x1] = g.at(1, 0), [, y1] = g.at(0, 1), [xr] = g.at(g.w - 1, 0), [, yb] = g.at(0, g.h - 1);
+        out.push(`${I}${box}`, `${I}${fill(g.x, g.y, g.x2, y1, '0xFF373737')}`, `${I}${fill(g.x, g.y, x1, g.y2, '0xFF373737')}`,
+          `${I}${fill(g.x, yb, g.x2, g.y2, '0xFFFFFFFF')}`, `${I}${fill(xr, g.y, g.x2, g.y2, '0xFFFFFFFF')}`);
+        break;
+      }
 
       case ElementType.LABEL: {
         const s = jstr(el.label);
         let tx = g.x;
-        if (el.textAlign === 'center') tx = `${g.x} + (${g.w} - this.font.width(${s})) / 2`;
-        else if (el.textAlign === 'right') tx = `${g.x2} - this.font.width(${s})`;
-        out.push(`${I}${text(s, tx, g.y, argbLiteral(el.color, el.opacity ?? 1), el.textShadow !== false)}`);
+        if (a.text.align === 'center') tx = `${g.x} + (${g.w} - this.font.width(${s})) / 2`;
+        else if (a.text.align === 'right') tx = `${g.x2} - this.font.width(${s})`;
+        out.push(`${I}${text(s, tx, g.y, hex(a.text.color), a.text.shadow)}`);
         break;
       }
 
-      case ElementType.IMAGE: {
-        const tex = `${toConstName(v)}_TEXTURE`;
-        const fade = (el.opacity ?? 1) < 1;
-        out.push(`${I}RenderSystem.enableBlend();`);
-        if (fade) out.push(`${I}RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, ${el.opacity}F);`);
-        if (f.gfx) {
-          out.push(`${I}g.blit(${tex}, ${g.x}, ${g.y}, 0.0F, 0.0F, ${g.w}, ${g.h}, ${g.w}, ${g.h});`);
-        } else {
-          out.push(`${I}RenderSystem.setShaderTexture(0, ${tex});`);
-          out.push(`${I}blit(poseStack, ${g.x}, ${g.y}, 0.0F, 0.0F, ${g.w}, ${g.h}, ${g.w}, ${g.h});`);
-        }
-        if (fade) out.push(`${I}RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);`);
-        out.push(`${I}RenderSystem.disableBlend();`);
+      case ElementType.IMAGE:
+        out.push(...blit(textureConst(el), g, a.opacity));
         break;
-      }
 
       case ElementType.ITEM: {
         need('net.minecraft.world.item.ItemStack', 'net.minecraft.world.item.Items');
@@ -308,71 +327,52 @@ ${I}};`);
       }
 
       case ElementType.ENTITY: {
+        need('net.minecraft.client.gui.screens.inventory.InventoryScreen');
         const size = Math.round(Math.min(g.w, g.h) / 2);
         const [fx, fy] = g.at(Math.floor(g.w / 2), g.h - 5);
-        out.push(`${I}// Entity "${el.entityType}": supply a LivingEntity (e.g. this.minecraft.player), then uncomment:`);
-        if (f.bgInSuper) {
-          out.push(`${I}// InventoryScreen.renderEntityInInventoryFollowsMouse(g, ${g.x}, ${g.y}, ${g.x2}, ${g.y2}, ${size}, 0.0625F, mouseX, mouseY, entity);`);
-        } else if (f.gfx) {
-          out.push(`${I}// InventoryScreen.renderEntityInInventoryFollowsMouse(g, ${fx}, ${fy}, ${size}, (float) (${fx} - mouseX), (float) (${fy} - 50 - mouseY), entity);`);
-        } else {
-          out.push(`${I}// InventoryScreen.renderEntityInInventory(${fx}, ${fy}, ${size}, (float) (${fx} - mouseX), (float) (${fy} - 50 - mouseY), entity);`);
-        }
+        const follow = `${size}, (float) (${fx} - mouseX), (float) (${fy} - 50 - mouseY), this.${v}`;
+        const call = f.bgInSuper ? `InventoryScreen.renderEntityInInventoryFollowsMouse(g, ${g.x}, ${g.y}, ${g.x2}, ${g.y2}, ${size}, 0.0625F, mouseX, mouseY, this.${v})`
+          : f.gfx ? `InventoryScreen.renderEntityInInventoryFollowsMouse(g, ${fx}, ${fy}, ${follow})`
+          : f.poseEntityRender ? `InventoryScreen.renderEntityInInventoryFollowsMouse(poseStack, ${fx}, ${fy}, ${follow})`
+          : `InventoryScreen.renderEntityInInventory(${fx}, ${fy}, ${follow})`;
+        out.push(`${I}if (this.${v} != null) ${call};`);
         break;
       }
 
       case ElementType.PROGRESS_BAR: {
         const p = Math.min(100, Math.max(0, el.progress ?? 0));
-        const barW = Math.round(g.w * p / 100);
-        const [bx2] = g.at(barW, 0);
-        out.push(`${I}${fill(g.x, g.y, g.x2, g.y2, '0xFF555555')}`);
-        out.push(`${I}${fill(g.x, g.y, bx2, g.y2, color)} // ${p}%`);
+        const [bx2] = g.at(Math.round(g.w * p / 100), 0);
+        out.push(`${I}${fill(g.x, g.y, g.x2, g.y2, '0xFF555555')}`, `${I}${fill(g.x, g.y, bx2, g.y2, hex(top))} // ${p}%`);
         break;
       }
 
       case ElementType.SCROLL_PANEL:
-        out.push(`${I}${fill(g.x, g.y, g.x2, g.y2, color)}`);
+        out.push(`${I}${box}`);
         if (f.gfx) {
-          out.push(`${I}g.enableScissor(${g.x}, ${g.y}, ${g.x2}, ${g.y2});`);
-          out.push(`${I}// draw scrollable content here`);
-          out.push(`${I}g.disableScissor();`);
+          out.push(`${I}g.enableScissor(${g.x}, ${g.y}, ${g.x2}, ${g.y2});`, `${I}// draw scrollable content here`, `${I}g.disableScissor();`);
         } else if (f.staticScissor) {
-          out.push(`${I}enableScissor(${g.x}, ${g.y}, ${g.x2}, ${g.y2});`);
-          out.push(`${I}// draw scrollable content here`);
-          out.push(`${I}disableScissor();`);
+          out.push(`${I}enableScissor(${g.x}, ${g.y}, ${g.x2}, ${g.y2});`, `${I}// draw scrollable content here`, `${I}disableScissor();`);
         } else {
           out.push(`${I}// Scissor: RenderSystem.enableScissor(...) takes window pixels on this version; scale by getGuiScale().`);
         }
         break;
-
-      case ElementType.DROPDOWN: {
-        const [lx, ly] = g.at(4, Math.max(0, Math.floor((g.h - 8) / 2)));
-        const [ax] = g.at(Math.max(0, g.w - 10), 0);
-        out.push(`${I}${fill(g.x, g.y, g.x2, g.y2, '0xFF000000')}`);
-        out.push(`${I}${text(jstr(el.label), lx, ly, '0xFFFFFFFF', false)}`);
-        out.push(`${I}${text('"v"', ax, ly, '0xFFAAAAAA', false)}`);
-        out.push(`${I}// Dropdown options: ${(el.options ?? []).join(', ')} (click handling not generated)`);
-        break;
-      }
     }
 
-    // Border
-    if (el.borderWidth && el.borderWidth > 0) {
-      const t = Math.round(el.borderWidth);
-      const bc = argbLiteral(el.borderColor, 1);
-      const [, yb] = g.at(0, g.h - t);
-      const [xr] = g.at(g.w - t, 0);
-      const [xt] = g.at(t, 0);
-      const [, yt] = g.at(0, t);
-      out.push(`${I}${fill(g.x, g.y, g.x2, yt, bc)} // border`);
-      out.push(`${I}${fill(g.x, yb, g.x2, g.y2, bc)}`);
-      out.push(`${I}${fill(g.x, g.y, xt, g.y2, bc)}`);
-      out.push(`${I}${fill(xr, g.y, g.x2, g.y2, bc)}`);
+    if (a.border) {
+      const t = a.border.width;
+      let bc = hex(a.border.color);
+      if (pulse) {
+        out.push(`${I}int ${v}Border = ${hovered} ? ${hex(a.border.hoverColor)} : ${bc};`);
+        bc = `${v}Border`;
+      }
+      const [, yb] = g.at(0, g.h - t), [xr] = g.at(g.w - t, 0), [xt] = g.at(t, 0), [, yt] = g.at(0, t);
+      out.push(`${I}${fill(g.x, g.y, g.x2, yt, bc)} // border`, `${I}${fill(g.x, yb, g.x2, g.y2, bc)}`,
+        `${I}${fill(g.x, g.y, xt, g.y2, bc)}`, `${I}${fill(xr, g.y, g.x2, g.y2, bc)}`);
     }
 
     out.push(...pushes.reverse());
 
-    // Widgets draw themselves; only keep their decorations (shadow/border)
+    // Widgets draw themselves; a block is kept only when there is something to draw
     if (out.length > 1) bodyBlocks.push(out.join('\n'));
 
     if (el.tooltip) {
@@ -384,7 +384,7 @@ ${I}}`);
 
   // ---- Assemble ------------------------------------------------------------------
   const body = bodyBlocks.join('\n\n');
-  const tips = tooltipBlocks.join('\n');
+  const afterWidgets = [...overlayBlocks, ...tooltipBlocks].join('\n');
   let renderMethods: string;
 
   if (f.bgInSuper) {
@@ -399,7 +399,7 @@ ${body}
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
-${tips}
+${afterWidgets}
     }`;
   } else {
     const ctx = f.gfx ? 'g' : 'poseStack';
@@ -409,7 +409,7 @@ ${tips}
         this.renderBackground(${ctx});
 ${body}
         super.render(${ctx}, mouseX, mouseY, partialTick); // widgets
-${tips}
+${afterWidgets}
     }`;
   }
 

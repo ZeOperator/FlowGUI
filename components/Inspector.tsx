@@ -2,7 +2,8 @@ import * as React from 'react';
 const { useState } = React;
 import { Copy, Bot, Code2, AlertCircle, RefreshCw, AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, AlignLeft, AlignRight, AlignVerticalJustifyStart, AlignVerticalJustifyEnd, GripVertical, Type, Square, Sparkles, Move, Palette, RotateCw, Brain, Zap } from 'lucide-react';
 import { ColorPickerPopover } from './ColorPicker';
-import { GuiElement, ElementType, AiFeedbackState, HoverAnimationType, EventType, ActionType, EventAction } from '../types';
+import { GuiElement, ElementType, AiFeedbackState, HoverAnimationType, EventType, ActionType, EventAction, DEFAULT_GRADIENT, DEFAULT_HOVER, DEFAULT_SHADOW } from '../types';
+import { resolveAppearance, UNEXPORTABLE_LABEL, UnexportableEffect } from '../services/appearance';
 
 interface InspectorProps {
   selectedElement: GuiElement | null;
@@ -30,6 +31,16 @@ const Inspector: React.FC<InspectorProps> = ({
   screens
 }) => {
   const [activeTab, setActiveTab] = useState<'properties' | 'events' | 'code' | 'ai'>('properties');
+
+  // What the game will draw for the selected element (services/appearance.ts); the same rules drive the preview.
+  const look = selectedElement ? resolveAppearance(selectedElement) : null;
+  const isWidget = !!look?.widget;
+  const hover = { ...DEFAULT_HOVER, ...selectedElement?.hover };
+  const shadow = { ...DEFAULT_SHADOW, ...selectedElement?.shadow };
+  const gradient = { ...DEFAULT_GRADIENT, ...selectedElement?.gradient };
+  const notInGame = (effect: UnexportableEffect) => look?.unexportable.includes(effect)
+    ? <span className="text-[9px] font-medium text-amber-300 ml-1" title={`Won't export: ${UNEXPORTABLE_LABEL[effect]}`}>won't export</span>
+    : null;
 
   const safeInt = (val: string) => {
     const parsed = parseInt(val);
@@ -130,6 +141,20 @@ const Inspector: React.FC<InspectorProps> = ({
                 </span>
               </div>
 
+              {isWidget && (
+                <p className="text-[10px] text-gray-400 leading-relaxed">
+                  Minecraft draws this widget itself: FlowGUI sets its position, size, text and shadow.
+                </p>
+              )}
+              {look && look.unexportable.length > 0 && (
+                <div className="text-[10px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded p-2 space-y-1" role="note">
+                  <p className="font-medium">Won't export, so the preview leaves these out:</p>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {look.unexportable.map(effect => <li key={effect}>{UNEXPORTABLE_LABEL[effect]}</li>)}
+                  </ul>
+                </div>
+              )}
+
               <div className="space-y-4">
                 <InputGroup label="Layout & Transform" icon={<Move size={10} />}>
                   {/* Alignment Grid */}
@@ -169,16 +194,18 @@ const Inspector: React.FC<InspectorProps> = ({
                       <span className="absolute left-2 top-2 text-[10px] text-gray-500">H</span>
                       <input type="number" value={Math.round(selectedElement.height)} onChange={(e) => handleChange('height', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded pl-5 pr-2 py-1.5 text-xs text-white focus:border-mc-accent outline-none" />
                     </div>
-                    <div className="relative col-span-2">
-                      <span className="absolute left-2 top-2 text-[10px] text-gray-500"><RotateCw size={10} /></span>
-                      <input type="number" value={Math.round(selectedElement.rotation || 0)} onChange={(e) => handleChange('rotation', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded pl-6 pr-2 py-1.5 text-xs text-white focus:border-mc-accent outline-none" />
-                      <span className="absolute right-2 top-2 text-[10px] text-gray-500">deg</span>
-                    </div>
+                    {!isWidget && (
+                      <div className="relative col-span-2">
+                        <span className="absolute left-2 top-2 text-[10px] text-gray-500"><RotateCw size={10} /></span>
+                        <input type="number" aria-label="Rotation in degrees" value={Math.round(selectedElement.rotation || 0)} onChange={(e) => handleChange('rotation', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded pl-6 pr-2 py-1.5 text-xs text-white focus:border-mc-accent outline-none" />
+                        <span className="absolute right-2 top-2 text-[10px] text-gray-500">deg</span>
+                      </div>
+                    )}
                   </div>
                 </InputGroup>
 
                 {/* Styling Inputs */}
-                <InputGroup label="Styling" icon={<Palette size={10} />}>
+                {!isWidget && <InputGroup label="Styling" icon={<Palette size={10} />}>
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
@@ -192,7 +219,7 @@ const Inspector: React.FC<InspectorProps> = ({
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[10px] text-gray-500 block mb-1">Corner Radius</label>
+                        <label className="text-[10px] text-gray-500 block mb-1">Corner Radius{notInGame('cornerRadius')}</label>
                         <input type="number" min="0" max="100" value={selectedElement.borderRadius ?? 0} onChange={(e) => handleChange('borderRadius', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-2 py-1 text-xs text-white" />
                       </div>
                       <div>
@@ -205,63 +232,66 @@ const Inspector: React.FC<InspectorProps> = ({
                       <ColorPickerPopover color={selectedElement.borderColor || '#ffffff'} onChange={(c) => { handleChange('borderColor', c); handleCommit(); }} />
                     </div>
                   </div>
-                </InputGroup>
+                </InputGroup>}
 
                 {/* Effects & Motion */}
                 <InputGroup label="Effects & Motion" icon={<Sparkles size={10} />}>
                   <div className="space-y-3 bg-black/20 p-2 rounded border border-white/5">
                     {/* Gradient */}
+                    {!isWidget && <>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <label className="text-[10px] font-bold text-gray-400">Gradient</label>
-                        <input type="checkbox" checked={selectedElement.gradient?.enabled || false} onChange={(e) => { handleDeepChange('gradient', 'enabled', e.target.checked); handleCommit(); }} />
+                        <label className="text-[10px] font-bold text-gray-400">Gradient (top to bottom){notInGame('horizontalGradient')}</label>
+                        <input type="checkbox" aria-label="Gradient" checked={gradient.enabled} onChange={(e) => { handleDeepChange('gradient', 'enabled', e.target.checked); handleCommit(); }} />
                       </div>
-                      {selectedElement.gradient?.enabled && (
+                      {gradient.enabled && (
                         <div className="grid grid-cols-2 gap-2 pl-2 border-l border-white/10">
                           <div>
-                            <label className="text-[9px] text-gray-500 block mb-1">Start</label>
-                            <ColorPickerPopover color={selectedElement.gradient.startColor || '#000000'} onChange={(c) => { handleDeepChange('gradient', 'startColor', c); handleCommit(); }} />
+                            <label className="text-[9px] text-gray-500 block mb-1">Top</label>
+                            <ColorPickerPopover color={gradient.startColor} onChange={(c) => { handleDeepChange('gradient', 'startColor', c); handleCommit(); }} />
                           </div>
                           <div>
-                            <label className="text-[9px] text-gray-500 block mb-1">End</label>
-                            <ColorPickerPopover color={selectedElement.gradient.endColor || '#000000'} onChange={(c) => { handleDeepChange('gradient', 'endColor', c); handleCommit(); }} />
+                            <label className="text-[9px] text-gray-500 block mb-1">Bottom</label>
+                            <ColorPickerPopover color={gradient.endColor} onChange={(c) => { handleDeepChange('gradient', 'endColor', c); handleCommit(); }} />
                           </div>
                         </div>
                       )}
                     </div>
                     <div className="w-full h-[1px] bg-white/5"></div>
+                    </>}
 
                     {/* Shadow */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <label className="text-[10px] font-bold text-gray-400">Drop Shadow</label>
-                        <input type="checkbox" checked={selectedElement.shadow?.enabled || false} onChange={(e) => { handleDeepChange('shadow', 'enabled', e.target.checked); handleCommit(); }} />
+                        <input type="checkbox" aria-label="Drop shadow" checked={shadow.enabled} onChange={(e) => { handleDeepChange('shadow', 'enabled', e.target.checked); handleCommit(); }} />
                       </div>
-                      {selectedElement.shadow?.enabled && (
+                      {shadow.enabled && (
                         <div className="space-y-2 pl-2 border-l border-white/10">
                           <div className="flex items-center gap-2">
-                            <label className="text-[9px] text-gray-500 w-8">Blur</label>
-                            <input type="range" min="0" max="20" value={selectedElement.shadow.blur || 0} onChange={(e) => handleDeepChange('shadow', 'blur', safeInt(e.target.value))} onMouseUp={handleCommit} className="flex-1 h-1 bg-gray-700 rounded-lg" />
+                            <label className="text-[9px] text-gray-500 shrink-0">Blur{notInGame('shadowBlur')}</label>
+                            <input type="range" min="0" max="20" aria-label="Shadow blur" value={shadow.blur} onChange={(e) => handleDeepChange('shadow', 'blur', safeInt(e.target.value))} onMouseUp={handleCommit} className="flex-1 h-1 bg-gray-700 rounded-lg" />
                           </div>
                           <div className="grid grid-cols-2 gap-2">
-                            <div className="flex items-center gap-1"><span className="text-[9px] text-gray-500">X</span><input type="number" value={selectedElement.shadow.xOffset} onChange={(e) => handleDeepChange('shadow', 'xOffset', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>
-                            <div className="flex items-center gap-1"><span className="text-[9px] text-gray-500">Y</span><input type="number" value={selectedElement.shadow.yOffset} onChange={(e) => handleDeepChange('shadow', 'yOffset', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>
+                            <div className="flex items-center gap-1"><span className="text-[9px] text-gray-500">X</span><input type="number" aria-label="Shadow X offset" value={shadow.xOffset} onChange={(e) => handleDeepChange('shadow', 'xOffset', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>
+                            <div className="flex items-center gap-1"><span className="text-[9px] text-gray-500">Y</span><input type="number" aria-label="Shadow Y offset" value={shadow.yOffset} onChange={(e) => handleDeepChange('shadow', 'yOffset', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>
                           </div>
-                          <div><label className="text-[9px] text-gray-500 block mb-1">Color</label><ColorPickerPopover color={selectedElement.shadow.color || '#000000'} onChange={(c) => { handleDeepChange('shadow', 'color', c); handleCommit(); }} /></div>
+                          <div><label className="text-[9px] text-gray-500 block mb-1">Color</label><ColorPickerPopover color={shadow.color} onChange={(c) => { handleDeepChange('shadow', 'color', c); handleCommit(); }} /></div>
                         </div>
                       )}
                     </div>
 
+                    {!isWidget && <>
                     <div className="w-full h-[1px] bg-white/5"></div>
 
                     {/* Backdrop Blur (Glass) */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <label className="text-[10px] font-bold text-gray-400">Glass Blur</label>
+                        <label className="text-[10px] font-bold text-gray-400">Glass Blur{notInGame('backdropBlur')}</label>
                         <span className="text-[9px] text-gray-500">{selectedElement.backdropBlur || 0}px</span>
                       </div>
                       <input
-                        type="range" min="0" max="20"
+                        type="range" min="0" max="20" aria-label="Glass blur"
                         value={selectedElement.backdropBlur || 0}
                         onChange={(e) => handleChange('backdropBlur', safeInt(e.target.value))}
                         onMouseUp={handleCommit}
@@ -273,14 +303,14 @@ const Inspector: React.FC<InspectorProps> = ({
                     <div className="w-full h-[1px] bg-white/5"></div>
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <label className="text-[10px] font-bold text-gray-400">Hover Animation</label>
-                        <input type="checkbox" checked={selectedElement.hover?.enabled || false} onChange={(e) => { handleDeepChange('hover', 'enabled', e.target.checked); handleCommit(); }} />
+                        <label className="text-[10px] font-bold text-gray-400">Hover Effect</label>
+                        <input type="checkbox" aria-label="Hover effect" checked={hover.enabled} onChange={(e) => { handleDeepChange('hover', 'enabled', e.target.checked); handleCommit(); }} />
                       </div>
-                      {selectedElement.hover?.enabled && (
+                      {hover.enabled && (
                         <div className="space-y-3 pl-2 border-l border-white/10">
                           <div>
-                            <label className="text-[9px] text-gray-500 block mb-1">Type</label>
-                            <select value={selectedElement.hover.type || 'SCALE'} onChange={(e) => { handleDeepChange('hover', 'type', e.target.value as HoverAnimationType); handleCommit(); }} className="w-full bg-mc-bg border border-mc-border rounded px-2 py-1 text-[10px]">
+                            <label className="text-[9px] text-gray-500 block mb-1">Type{notInGame('glowHover')}</label>
+                            <select aria-label="Hover type" value={hover.type} onChange={(e) => { handleDeepChange('hover', 'type', e.target.value as HoverAnimationType); handleCommit(); }} className="w-full bg-mc-bg border border-mc-border rounded px-2 py-1 text-[10px]">
                               <option value="SCALE">Scale Up</option>
                               <option value="LIFT">Lift Up (Y-Axis)</option>
                               <option value="SLIDE_RIGHT">Slide Right</option>
@@ -288,22 +318,20 @@ const Inspector: React.FC<InspectorProps> = ({
                               <option value="BORDER_PULSE">Border Color</option>
                             </select>
                           </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <div><label className="text-[9px] text-gray-500 block">Duration (s)</label><input type="number" step="0.05" value={selectedElement.hover.duration || 0.2} onChange={(e) => handleDeepChange('hover', 'duration', parseFloat(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>
-                            <div><label className="text-[9px] text-gray-500 block">Brightness</label><input type="number" step="0.05" value={selectedElement.hover.brightness || 1.1} onChange={(e) => handleDeepChange('hover', 'brightness', parseFloat(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>
-                          </div>
-                          {selectedElement.hover.type === 'SCALE' && (<div><label className="text-[9px] text-gray-500 block">Scale Factor</label><input type="number" step="0.01" value={selectedElement.hover.scale || 1.05} onChange={(e) => handleDeepChange('hover', 'scale', parseFloat(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>)}
-                          {selectedElement.hover.type === 'LIFT' && (<div><label className="text-[9px] text-gray-500 block">Lift Pixels</label><input type="number" value={selectedElement.hover.liftAmount || 2} onChange={(e) => handleDeepChange('hover', 'liftAmount', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>)}
-                          {selectedElement.hover.type === 'SLIDE_RIGHT' && (<div><label className="text-[9px] text-gray-500 block">Slide Pixels</label><input type="number" value={selectedElement.hover.slideAmount || 5} onChange={(e) => handleDeepChange('hover', 'slideAmount', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>)}
-                          {(selectedElement.hover.type === 'GLOW' || selectedElement.hover.type === 'BORDER_PULSE') && (
+                          <div><label className="text-[9px] text-gray-500 block">Brightness{notInGame('hoverBrightness')}</label><input type="number" step="0.05" aria-label="Hover brightness" value={hover.brightness} onChange={(e) => handleDeepChange('hover', 'brightness', parseFloat(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>
+                          {hover.type === 'SCALE' && (<div><label className="text-[9px] text-gray-500 block">Scale Factor</label><input type="number" step="0.01" aria-label="Hover scale" value={hover.scale} onChange={(e) => handleDeepChange('hover', 'scale', parseFloat(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>)}
+                          {hover.type === 'LIFT' && (<div><label className="text-[9px] text-gray-500 block">Lift Pixels</label><input type="number" aria-label="Hover lift in pixels" value={hover.liftAmount} onChange={(e) => handleDeepChange('hover', 'liftAmount', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>)}
+                          {hover.type === 'SLIDE_RIGHT' && (<div><label className="text-[9px] text-gray-500 block">Slide Pixels</label><input type="number" aria-label="Hover slide in pixels" value={hover.slideAmount} onChange={(e) => handleDeepChange('hover', 'slideAmount', safeInt(e.target.value))} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded px-1 py-0.5 text-[9px] text-white" /></div>)}
+                          {(hover.type === 'GLOW' || hover.type === 'BORDER_PULSE') && (
                             <div className="space-y-2">
-                              <div><label className="text-[9px] text-gray-500 block mb-1">Effect Color</label><ColorPickerPopover color={selectedElement.hover.glowColor || '#ffffff'} onChange={(c) => { handleDeepChange('hover', 'glowColor', c); handleCommit(); }} /></div>
-                              {selectedElement.hover.type === 'GLOW' && (<div><label className="text-[9px] text-gray-500 block">Blur Radius</label><input type="range" min="0" max="20" value={selectedElement.hover.glowBlur || 10} onChange={(e) => handleDeepChange('hover', 'glowBlur', safeInt(e.target.value))} onMouseUp={handleCommit} className="w-full h-1 bg-gray-700 rounded-lg" /></div>)}
+                              <div><label className="text-[9px] text-gray-500 block mb-1">{hover.type === 'BORDER_PULSE' ? 'Border Color on Hover' : 'Glow Color'}</label><ColorPickerPopover color={hover.glowColor} onChange={(c) => { handleDeepChange('hover', 'glowColor', c); handleCommit(); }} /></div>
+                              {hover.type === 'GLOW' && (<div><label className="text-[9px] text-gray-500 block">Blur Radius</label><input type="range" min="0" max="20" aria-label="Glow blur radius" value={hover.glowBlur} onChange={(e) => handleDeepChange('hover', 'glowBlur', safeInt(e.target.value))} onMouseUp={handleCommit} className="w-full h-1 bg-gray-700 rounded-lg" /></div>)}
                             </div>
                           )}
                         </div>
                       )}
                     </div>
+                    </>}
                   </div>
                 </InputGroup>
 
@@ -311,11 +339,12 @@ const Inspector: React.FC<InspectorProps> = ({
                 {[ElementType.BUTTON, ElementType.LABEL, ElementType.CHECKBOX, ElementType.SLIDER, ElementType.TEXT_FIELD, ElementType.DROPDOWN].includes(selectedElement.type) && (
                   <InputGroup label="Typography" icon={<Type size={10} />}>
                     <div className="space-y-3">
-                      <input type="text" value={selectedElement.label || ''} onChange={(e) => handleChange('label', e.target.value)} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded p-2 text-xs text-white focus:border-mc-accent outline-none" placeholder="Text Content..." />
+                      <input type="text" aria-label="Text" value={selectedElement.label || ''} onChange={(e) => handleChange('label', e.target.value)} onBlur={handleCommit} className="w-full bg-mc-bg border border-mc-border rounded p-2 text-xs text-white focus:border-mc-accent outline-none" placeholder="Text Content..." />
 
+                      {!isWidget && <>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="text-[10px] text-gray-500 block mb-1">Font Family</label>
+                          <label className="text-[10px] text-gray-500 block mb-1">Font Family{notInGame('font')}</label>
                           <select
                             value={selectedElement.fontFamily || 'Minecraft'}
                             onChange={(e) => { handleChange('fontFamily', e.target.value); handleCommit(); }}
@@ -337,11 +366,12 @@ const Inspector: React.FC<InspectorProps> = ({
                       <div>
                         <label className="text-[10px] text-gray-500 block mb-1">Text Alignment</label>
                         <div className="flex bg-mc-bg border border-mc-border rounded overflow-hidden">
-                          <button onClick={() => { handleChange('textAlign', 'left'); handleCommit(); }} className={`flex-1 py-1 ${selectedElement.textAlign === 'left' ? 'bg-mc-accent text-white' : 'hover:bg-white/5'}`}><AlignLeft size={12} className="mx-auto" /></button>
-                          <button onClick={() => { handleChange('textAlign', 'center'); handleCommit(); }} className={`flex-1 py-1 ${selectedElement.textAlign === 'center' || !selectedElement.textAlign ? 'bg-mc-accent text-white' : 'hover:bg-white/5'}`}><AlignHorizontalJustifyCenter size={12} className="mx-auto" /></button>
-                          <button onClick={() => { handleChange('textAlign', 'right'); handleCommit(); }} className={`flex-1 py-1 ${selectedElement.textAlign === 'right' ? 'bg-mc-accent text-white' : 'hover:bg-white/5'}`}><AlignRight size={12} className="mx-auto" /></button>
+                          <button onClick={() => { handleChange('textAlign', 'left'); handleCommit(); }} className={`flex-1 py-1 ${(selectedElement.textAlign ?? 'left') === 'left' ? 'bg-mc-accent text-white' : 'hover:bg-white/5'}`} aria-label="Align left"><AlignLeft size={12} className="mx-auto" /></button>
+                          <button onClick={() => { handleChange('textAlign', 'center'); handleCommit(); }} className={`flex-1 py-1 ${selectedElement.textAlign === 'center' ? 'bg-mc-accent text-white' : 'hover:bg-white/5'}`} aria-label="Align center"><AlignHorizontalJustifyCenter size={12} className="mx-auto" /></button>
+                          <button onClick={() => { handleChange('textAlign', 'right'); handleCommit(); }} className={`flex-1 py-1 ${selectedElement.textAlign === 'right' ? 'bg-mc-accent text-white' : 'hover:bg-white/5'}`} aria-label="Align right"><AlignRight size={12} className="mx-auto" /></button>
                         </div>
                       </div>
+                      </>}
                     </div>
                   </InputGroup>
                 )}

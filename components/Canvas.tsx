@@ -1,7 +1,9 @@
 import * as React from 'react';
 const { useRef, useState, useEffect } = React;
 import { GuiElement, ElementType, ProjectSettings, EventType, ActionType } from '../types';
-import { Check, Image as ImageIcon, ZoomIn, ZoomOut, Maximize, Grid, Crosshair, RotateCw, User, Box, ChevronDown, List } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize, Grid, Crosshair, RotateCw } from 'lucide-react';
+import ElementVisual from './ElementVisual';
+import { resolveAppearance } from '../services/appearance';
 
 interface CanvasProps {
   elements: GuiElement[];
@@ -46,13 +48,11 @@ const Canvas: React.FC<CanvasProps> = ({
   const [showCenterGuides, setShowCenterGuides] = useState(false);
 
   const [activeSnap, setActiveSnap] = useState<{ x: number | null, y: number | null }>({ x: null, y: null });
-  const [pressedButtons, setPressedButtons] = useState<Record<string, boolean>>({});
   const [hoveredElement, setHoveredElement] = useState<string | null>(null);
   const [selectionBox, setSelectionBox] = useState<{ startX: number; startY: number; endX: number; endY: number } | null>(null);
   const [isBoxSelecting, setIsBoxSelecting] = useState(false);
 
   useEffect(() => {
-    setPressedButtons({});
     setHoveredElement(null);
   }, [isPreview]);
   // Preview mode state
@@ -88,11 +88,7 @@ const Canvas: React.FC<CanvasProps> = ({
     e.stopPropagation();
     e.preventDefault();
 
-    if (isPreview) {
-      const el = elements.find(e => e.id === id);
-      if (el?.type === ElementType.BUTTON) setPressedButtons(prev => ({ ...prev, [id]: true }));
-      return;
-    }
+    if (isPreview) return;
 
     // Handle selection
     const isShift = e.shiftKey;
@@ -140,9 +136,14 @@ const Canvas: React.FC<CanvasProps> = ({
     if (!isPreview) return;
 
     if (el.type === ElementType.CHECKBOX) {
-      setPreviewValues(prev => ({ ...prev, [el.id]: !prev[el.id] }));
+      setPreviewValues(prev => ({ ...prev, [el.id]: !(prev[el.id] ?? el.checked) }));
     } else if (el.type === ElementType.BUTTON) {
       executeEvent(el);
+    } else if (el.type === ElementType.SLIDER) {
+      handleSliderInteraction(e, el);
+    } else if (el.type === ElementType.DROPDOWN) {
+      // CycleButton: each click moves to the next option
+      setPreviewValues(prev => ({ ...prev, [el.id]: (prev[el.id] ?? 0) + 1 }));
     }
   };
 
@@ -348,7 +349,6 @@ const Canvas: React.FC<CanvasProps> = ({
       setIsDragging(false);
       setIsResizing(false);
       setIsRotating(false);
-      setPressedButtons({});
       setActiveSnap({ x: null, y: null });
     };
 
@@ -361,102 +361,6 @@ const Canvas: React.FC<CanvasProps> = ({
     };
   }, [isDragging, isResizing, isRotating, isBoxSelecting, selectionBox, onUpdateElement, onSnapshot, onSelect, onSelectMultiple, setIsDragging, showCenterGuides]);
 
-  // Render element with preview state
-  const renderElementVisual = (el: GuiElement, isPressed: boolean, isHovered: boolean) => {
-    let transform = isPressed ? 'scale(0.95)' : 'scale(1)';
-    let boxShadow = el.shadow?.enabled ? `${el.shadow.xOffset}px ${el.shadow.yOffset}px ${el.shadow.blur}px ${el.shadow.color}` : undefined;
-    let borderColor = el.borderColor;
-    let filter = undefined;
-
-    if (isHovered && el.hover?.enabled) {
-      switch (el.hover.type) {
-        case 'SCALE': transform = `scale(${el.hover.scale || 1.05})`; break;
-        case 'LIFT': transform = `translateY(-${el.hover.liftAmount || 2}px)`; break;
-        case 'SLIDE_RIGHT': transform = `translateX(${el.hover.slideAmount || 5}px)`; break;
-        case 'GLOW': boxShadow = `0 0 ${el.hover.glowBlur || 10}px ${el.hover.glowColor || '#fff'}`; break;
-        case 'BORDER_PULSE': borderColor = el.hover.glowColor || '#fff'; break;
-      }
-      if (el.hover.brightness && el.hover.brightness !== 1) filter = `brightness(${el.hover.brightness})`;
-    }
-
-    const commonStyle: React.CSSProperties = {
-      borderRadius: el.borderRadius ? `${el.borderRadius}px` : '0px',
-      opacity: el.opacity !== undefined ? el.opacity : 1,
-      fontFamily: el.fontFamily === 'Minecraft' ? '"Press Start 2P", cursive' :
-        el.fontFamily === 'Modern' ? '"Inter", sans-serif' :
-          el.fontFamily === 'Mono' ? '"JetBrains Mono", monospace' : undefined,
-      borderWidth: el.borderWidth ? `${el.borderWidth}px` : undefined,
-      borderColor: borderColor || undefined,
-      borderStyle: el.borderWidth ? 'solid' : undefined,
-      background: el.type === ElementType.IMAGE
-        ? 'transparent'
-        : (el.gradient?.enabled
-          ? `linear-gradient(${el.gradient.direction === 'vertical' ? 'to bottom' : 'to right'}, ${el.gradient.startColor}, ${el.gradient.endColor})`
-          : el.color),
-      boxShadow: boxShadow,
-      backdropFilter: el.backdropBlur ? `blur(${el.backdropBlur}px)` : undefined,
-      transition: `all ${el.hover?.duration || 0.2}s cubic-bezier(0.4, 0, 0.2, 1)`,
-      transform: transform,
-      filter: filter,
-    };
-
-    const textStyle: React.CSSProperties = {
-      textAlign: el.textAlign || 'center',
-      textShadow: el.textShadow !== false ? '2px 2px 0px rgba(0,0,0,0.7)' : 'none',
-      width: '100%',
-      display: 'block'
-    };
-
-    // Get preview value or default
-    const previewValue = isPreview && previewValues[el.id] !== undefined ? previewValues[el.id] :
-      (el.type === ElementType.CHECKBOX ? el.checked :
-        el.type === ElementType.SLIDER ? el.value :
-          el.type === ElementType.TEXT_FIELD ? el.label : null);
-
-    switch (el.type) {
-      case ElementType.BUTTON:
-        return <div style={commonStyle} className="w-full h-full flex items-center justify-center text-white text-[10px] font-medium cursor-pointer" onClick={(e) => handleInteractionClick(e, el)}>{el.label}</div>;
-
-      case ElementType.LABEL:
-        return <div style={{ ...commonStyle, background: 'transparent', padding: '2px' }} className="text-white text-[10px] overflow-hidden"><span style={textStyle}>{el.label}</span></div>;
-
-      case ElementType.TEXT_FIELD:
-        if (isPreview) {
-          return <input type="text" value={previewValue || ''} onChange={(e) => setPreviewValues(prev => ({ ...prev, [el.id]: e.target.value }))} style={{ ...commonStyle, padding: '4px', fontSize: '10px', color: '#fff', outline: 'none' }} className="w-full h-full" placeholder={el.label} />;
-        }
-        return <div style={{ ...commonStyle, padding: '4px', color: '#888', fontSize: '10px' }} className="w-full h-full overflow-hidden">{el.label || 'Text Field'}</div>;
-
-      case ElementType.PANEL:
-      case ElementType.SLOT:
-        return <div style={commonStyle} className="w-full h-full"></div>;
-
-      case ElementType.CHECKBOX:
-        return <div onClick={(e) => handleInteractionClick(e, el)} style={commonStyle} className="w-full h-full flex items-center gap-1 text-white text-[9px] cursor-pointer overflow-hidden">
-          <div className="w-4 h-4 border border-gray-400 rounded flex items-center justify-center shrink-0" style={{ borderColor: el.color || '#888' }}>
-            {previewValue && <Check size={10} strokeWidth={3} />}
-          </div>
-          <span className="truncate">{el.label}</span>
-        </div>;
-
-      case ElementType.SLIDER:
-        const sliderValue = previewValue !== undefined ? previewValue : (el.value !== undefined ? el.value : (el.min || 0));
-        const sliderPercent = ((sliderValue - (el.min || 0)) / ((el.max || 100) - (el.min || 0))) * 100;
-        return <div onClick={(e) => handleSliderInteraction(e, el)} style={{ ...commonStyle, padding: '0' }} className="w-full h-full flex items-center cursor-pointer overflow-hidden">
-          <div className="relative w-full h-2 bg-gray-700 rounded">
-            <div className="absolute h-full bg-blue-500 rounded" style={{ width: `${sliderPercent}%` }}></div>
-          </div>
-        </div>;
-
-      case ElementType.IMAGE:
-        return <div style={commonStyle} className="w-full h-full flex items-center justify-center">
-          {el.texturePath ? <img src={el.texturePath} alt="img" className="w-full h-full object-contain" /> : <ImageIcon size={24} className="text-gray-600" />}
-        </div>;
-
-      default:
-        return <div style={commonStyle} className="w-full h-full"></div>;
-    }
-  };
-
   return (
     <div
       className={`flex-1 bg-[#121212] relative overflow-hidden flex flex-col ${isPreview ? 'cursor-default' : ''}`}
@@ -466,9 +370,9 @@ const Canvas: React.FC<CanvasProps> = ({
         <div className="flex items-center gap-4 text-xs text-gray-400 font-mono">
           <span>{settings.screenWidth} x {settings.screenHeight}</span>
           <div className="flex items-center gap-2">
-            <button onClick={(e) => { e.stopPropagation(); setZoom(Math.max(0.5, zoom - 0.25)); }} className="hover:text-white"><ZoomOut size={14} /></button>
+            <button onClick={(e) => { e.stopPropagation(); setZoom(Math.max(0.5, zoom - 0.25)); }} className="hover:text-white" aria-label="Zoom out"><ZoomOut size={14} /></button>
             <span className="w-12 text-center">{Math.round(zoom * 100)}%</span>
-            <button onClick={(e) => { e.stopPropagation(); setZoom(Math.min(3, zoom + 0.25)); }} className="hover:text-white"><ZoomIn size={14} /></button>
+            <button onClick={(e) => { e.stopPropagation(); setZoom(Math.min(3, zoom + 0.25)); }} className="hover:text-white" aria-label="Zoom in"><ZoomIn size={14} /></button>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -481,7 +385,7 @@ const Canvas: React.FC<CanvasProps> = ({
           </button>
           <div className="w-[1px] h-4 bg-gray-700 mx-1"></div>
           <button onClick={(e) => { e.stopPropagation(); setShowGrid(!showGrid); }} className={`p-1.5 rounded ${showGrid ? 'bg-white/10 text-white' : 'text-gray-500 hover:text-white'}`}><Grid size={14} /></button>
-          <button onClick={(e) => { e.stopPropagation(); setZoom(1); }} className="p-1.5 text-gray-500 hover:text-white rounded"><Maximize size={14} /></button>
+          <button onClick={(e) => { e.stopPropagation(); setZoom(1); }} className="p-1.5 text-gray-500 hover:text-white rounded" aria-label="Reset zoom"><Maximize size={14} /></button>
         </div>
       </div>
 
@@ -541,13 +445,19 @@ const Canvas: React.FC<CanvasProps> = ({
                 top: el.y,
                 width: el.width,
                 height: el.height,
-                transform: `rotate(${el.rotation || 0}deg)`,
-                cursor: isPreview ? (['BUTTON', 'CHECKBOX', 'SLIDER'].includes(el.type) ? 'pointer' : 'default') : (isDragging ? 'grabbing' : 'move'),
+                transform: `rotate(${resolveAppearance(el).rotation}deg)`, // the game never rotates widgets
+                cursor: isPreview ? (['BUTTON', 'CHECKBOX', 'SLIDER', 'DROPDOWN'].includes(el.type) ? 'pointer' : 'default') : (isDragging ? 'grabbing' : 'move'),
                 zIndex: selectedIds.has(el.id) ? 10 : 1,
               }}
               className={`group transition-none ${!isPreview && selectedIds.has(el.id) ? 'ring-1 ring-blue-500' : ''} ${!isPreview && !selectedIds.has(el.id) ? 'hover:ring-1 hover:ring-white/30' : ''}`}
             >
-              {renderElementVisual(el, pressedButtons[el.id] || false, hoveredElement === el.id && isPreview)}
+              <ElementVisual
+                el={el}
+                hovered={isPreview && hoveredElement === el.id}
+                isPreview={isPreview}
+                previewValue={previewValues[el.id] ?? (el.type === ElementType.SLIDER ? el.value : undefined)}
+                onTextChange={(text) => setPreviewValues(prev => ({ ...prev, [el.id]: text }))}
+              />
 
               {!isPreview && selectedIds.has(el.id) && (
                 <>
@@ -555,14 +465,16 @@ const Canvas: React.FC<CanvasProps> = ({
                     {Math.round(el.x)}, {Math.round(el.y)} {el.rotation ? `(${Math.round(el.rotation)}°)` : ''}
                   </div>
 
-                  {/* Rotation Handle */}
-                  <div
-                    onMouseDown={(e) => handleRotationStart(e, el)}
-                    className="absolute left-1/2 -top-6 w-0.5 h-4 bg-blue-500 z-30 cursor-grab origin-bottom"
-                    style={{ transform: `translateX(-50%)` }}
-                  >
-                    <div className="absolute -top-1 -left-1 w-2.5 h-2.5 bg-white border border-blue-500 rounded-full hover:bg-blue-100"></div>
-                  </div>
+                  {/* Rotation Handle (the game never rotates widgets) */}
+                  {!resolveAppearance(el).widget && (
+                    <div
+                      onMouseDown={(e) => handleRotationStart(e, el)}
+                      className="absolute left-1/2 -top-6 w-0.5 h-4 bg-blue-500 z-30 cursor-grab origin-bottom"
+                      style={{ transform: `translateX(-50%)` }}
+                    >
+                      <div className="absolute -top-1 -left-1 w-2.5 h-2.5 bg-white border border-blue-500 rounded-full hover:bg-blue-100"></div>
+                    </div>
+                  )}
 
                   {['nw', 'ne', 'sw', 'se'].map((handle) => (
                     <div
@@ -586,135 +498,6 @@ const Canvas: React.FC<CanvasProps> = ({
       </div>
     </div>
   );
-};
-
-const renderElementVisual = (el: GuiElement, isPressed: boolean, isHovered: boolean) => {
-  let transform = isPressed ? 'scale(0.95)' : 'scale(1)';
-  let boxShadow = el.shadow?.enabled ? `${el.shadow.xOffset}px ${el.shadow.yOffset}px ${el.shadow.blur}px ${el.shadow.color}` : undefined;
-  let borderColor = el.borderColor;
-  let filter = undefined;
-
-  if (isHovered && el.hover?.enabled) {
-    switch (el.hover.type) {
-      case 'SCALE': transform = `scale(${el.hover.scale || 1.05})`; break;
-      case 'LIFT': transform = `translateY(-${el.hover.liftAmount || 2}px)`; break;
-      case 'SLIDE_RIGHT': transform = `translateX(${el.hover.slideAmount || 5}px)`; break;
-      case 'GLOW': boxShadow = `0 0 ${el.hover.glowBlur || 10}px ${el.hover.glowColor || '#fff'}`; break;
-      case 'BORDER_PULSE': borderColor = el.hover.glowColor || '#fff'; break;
-    }
-    if (el.hover.brightness && el.hover.brightness !== 1) filter = `brightness(${el.hover.brightness})`;
-  }
-
-  const commonStyle: React.CSSProperties = {
-    borderRadius: el.borderRadius ? `${el.borderRadius}px` : '0px',
-    opacity: el.opacity !== undefined ? el.opacity : 1,
-    fontFamily: el.fontFamily === 'Minecraft' ? '"Press Start 2P", cursive' :
-      el.fontFamily === 'Modern' ? '"Inter", sans-serif' :
-        el.fontFamily === 'Mono' ? '"JetBrains Mono", monospace' : undefined,
-    borderWidth: el.borderWidth ? `${el.borderWidth}px` : undefined,
-    borderColor: borderColor || undefined,
-    borderStyle: el.borderWidth ? 'solid' : undefined,
-    background: el.type === ElementType.IMAGE
-      ? 'transparent' // Make image background transparent
-      : (el.gradient?.enabled
-        ? `linear-gradient(${el.gradient.direction === 'vertical' ? 'to bottom' : 'to right'}, ${el.gradient.startColor}, ${el.gradient.endColor})`
-        : el.color),
-    boxShadow: boxShadow,
-    backdropFilter: el.backdropBlur ? `blur(${el.backdropBlur}px)` : undefined,
-    transition: `all ${el.hover?.duration || 0.2}s cubic-bezier(0.4, 0, 0.2, 1)`,
-    transform: transform,
-    filter: filter,
-  };
-
-  const textStyle: React.CSSProperties = {
-    textAlign: el.textAlign || 'center',
-    textShadow: el.textShadow !== false ? '2px 2px 0px rgba(0,0,0,0.7)' : 'none',
-    width: '100%',
-    display: 'block'
-  };
-
-  // Content Rendering
-  switch (el.type) {
-    case ElementType.BUTTON:
-      if (el.variant === 'ICON') {
-        return <div style={{ ...commonStyle, background: 'transparent' }} className="w-full h-full flex items-center justify-center">
-          {el.texturePath ? <img src={el.texturePath} alt="btn" className="w-full h-full object-contain" /> : <div className="w-full h-full bg-white/10 border border-white/20 flex items-center justify-center rounded"><ImageIcon size={16} className="text-gray-400" /></div>}
-        </div>
-      }
-      return <div style={commonStyle} className={`w-full h-full flex items-center justify-center overflow-hidden ${!el.gradient?.enabled ? 'bg-[#3c3c3c]' : ''}`}><span style={textStyle} className="text-white text-xs px-1 pointer-events-none truncate leading-none">{el.label}</span></div>;
-    case ElementType.TEXT_FIELD:
-      return <div style={commonStyle} className="w-full h-full flex items-center px-2 overflow-hidden text-white"><span style={{ ...textStyle, textAlign: 'left', textShadow: 'none' }} className="text-xs truncate opacity-70 pointer-events-none">{el.label || '...'}</span></div>;
-    case ElementType.CHECKBOX:
-      if (el.variant === 'SWITCH') {
-        return <div style={{ ...commonStyle, background: 'transparent', boxShadow: 'none', backdropFilter: 'none' }} className="flex items-center gap-2 h-full w-full">
-          <div className={`relative h-full aspect-[2/1] rounded-full transition-colors border border-gray-600 ${el.checked ? 'bg-green-600' : 'bg-gray-600'}`}>
-            <div className={`absolute top-0.5 bottom-0.5 w-[calc(50%-2px)] rounded-full bg-white shadow-sm transition-all ${el.checked ? 'left-[50%]' : 'left-[2px]'}`} />
-          </div>
-          <span style={textStyle} className="text-white text-xs truncate pointer-events-none flex-1 text-left">{el.label}</span>
-        </div>;
-      }
-      return <div style={{ ...commonStyle, background: 'transparent', boxShadow: 'none', backdropFilter: 'none' }} className="flex items-center gap-2 h-full w-full overflow-hidden">
-        <div className={`w-5 h-5 border-2 border-[#8b8b8b] bg-black flex items-center justify-center shrink-0 ${el.checked ? 'text-green-500' : ''}`}>{el.checked && <Check size={16} strokeWidth={4} />}</div>
-        <span style={textStyle} className="text-white text-xs truncate pointer-events-none flex-1 text-left">{el.label}</span>
-      </div>;
-    case ElementType.SLIDER:
-      const min = el.min || 0, max = el.max || 100, val = el.value ?? 50, pct = Math.min(1, Math.max(0, (val - min) / (max - min)));
-      return <div style={commonStyle} className="w-full h-full relative select-none overflow-hidden">
-        <div className="absolute top-0 bottom-0 left-0 bg-white/20" style={{ width: '100%' }}></div>
-        <div className="absolute top-0 bottom-0 left-0 bg-mc-accent/50" style={{ width: `${pct * 100}%` }}></div>
-        <div className="w-full h-full flex items-center justify-center z-10 relative pointer-events-none"><span style={textStyle} className="text-white text-xs truncate leading-none drop-shadow-md">{el.label}: {Math.round(val * 100) / 100}</span></div>
-      </div>;
-    case ElementType.LABEL:
-      return <div style={{ ...commonStyle, color: el.color || '#fff', background: 'transparent' }} className="w-full h-full flex items-center overflow-hidden"><span style={textStyle} className="text-xs pointer-events-none leading-normal">{el.label}</span></div>;
-    case ElementType.PANEL: return <div className="w-full h-full transition-all" style={commonStyle} />;
-    case ElementType.SLOT: return <div style={commonStyle} className="w-full h-full bg-[#8b8b8b] border border-[#373737] border-b-white border-r-white flex items-center justify-center"><div className="w-[calc(100%-2px)] h-[calc(100%-2px)] bg-[#8b8b8b] border border-white border-b-[#373737] border-r-[#373737]"></div></div>;
-    case ElementType.IMAGE:
-      return (
-        <div style={commonStyle} className="w-full h-full flex items-center justify-center overflow-hidden">
-          {el.texturePath ? (
-            <img src={el.texturePath} alt={el.variableName} className="w-full h-full object-contain" />
-          ) : (
-            <div className="w-full h-full bg-white/10 border border-white/20 flex flex-col items-center justify-center rounded">
-              <ImageIcon size={16} className="text-gray-400" />
-              <span className="text-[8px] text-gray-500 mt-1">No Image</span>
-            </div>
-          )}
-        </div>
-      );
-    case ElementType.ENTITY:
-      return <div style={commonStyle} className="w-full h-full flex flex-col items-center justify-center bg-black/20 border border-white/10 overflow-hidden">
-        <User size={Math.min(el.width, el.height) * 0.5} className="text-gray-400" />
-        <span className="text-[8px] text-gray-500 mt-1 truncate w-full text-center">{el.entityType || 'Entity'}</span>
-      </div>;
-    case ElementType.ITEM:
-      return <div style={commonStyle} className="w-full h-full flex items-center justify-center overflow-hidden">
-        <Box size={Math.min(el.width, el.height) * 0.6} className="text-blue-400" />
-      </div>;
-    case ElementType.SCROLL_PANEL:
-      return <div style={commonStyle} className="w-full h-full relative border border-white/10 bg-black/40 overflow-hidden">
-        <div className="absolute right-0 top-0 bottom-0 w-2 bg-white/10 border-l border-white/5">
-          <div className="h-1/3 bg-white/30 rounded-full my-1 mx-[1px] w-[calc(100%-2px)]"></div>
-        </div>
-        <div className="p-2 text-[10px] text-gray-500 flex flex-col items-center justify-center h-full opacity-50">
-          <List size={16} />
-          <span>Scroll Panel</span>
-        </div>
-      </div>;
-    case ElementType.DROPDOWN:
-      return <div style={commonStyle} className="w-full h-full flex items-center justify-between px-2 bg-black/50 border border-white/20 overflow-hidden">
-        <span className="text-xs text-white truncate">{el.label}</span>
-        <ChevronDown size={12} className="text-gray-400 shrink-0" />
-      </div>;
-    case ElementType.PROGRESS_BAR:
-      const progress = Math.min(100, Math.max(0, el.progress || 50));
-      return <div style={commonStyle} className="w-full h-full relative bg-gray-800 border border-gray-600 overflow-hidden">
-        <div className="h-full transition-all" style={{ width: `${progress}%`, backgroundColor: el.color || '#22c55e' }}></div>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-[8px] text-white font-mono drop-shadow-md">{progress}%</span>
-        </div>
-      </div>;
-    default: return null;
-  }
 };
 
 export default Canvas;
