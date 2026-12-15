@@ -1,10 +1,4 @@
-import { McVersion } from '../types';
-
-// Shared by both generators: turning editor values into Java source text.
-
-// McVersion values are plain version strings, so numeric collation orders them (1.8.9 < 1.12.2 < 1.20.4 < 1.21).
-export const atLeast = (version: McVersion, min: McVersion) =>
-  version.localeCompare(min, undefined, { numeric: true }) >= 0;
+// Turning editor values into Java source text.
 
 // The screens an OPEN_SCREEN action can target
 export type ScreenRef = { id: string; settings: { className: string } };

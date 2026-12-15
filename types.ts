@@ -21,8 +21,7 @@ export enum ModLoader {
   FABRIC = 'Fabric',
   FORGE = 'Forge',
   NEOFORGE = 'NeoForge',
-  QUILT = 'Quilt',
-  LWJGL2 = 'Client (LWJGL 2)'
+  QUILT = 'Quilt'
 }
 
 export enum McVersion {
@@ -30,19 +29,18 @@ export enum McVersion {
   V1_20_4 = '1.20.4',
   V1_20_1 = '1.20.1',
   V1_19_4 = '1.19.4',
-  V1_18_2 = '1.18.2',
-  V1_16_5 = '1.16.5',
-  V1_12_2 = '1.12.2',
-  V1_8_9 = '1.8.9'
+  V1_18_2 = '1.18.2'
 }
 
 export interface ProjectSettings {
   loader: ModLoader;
   version: McVersion;
   className: string;
+  modId: string;       // MOD_ID for textures in your mod's assets
+  packageName: string; // empty: no package line
   screenWidth: number;
   screenHeight: number;
-  responsive: boolean; // Auto-scale UI in generated code
+  responsive: boolean; // Responsive layout in generated code
   backgroundColor?: string;
 }
 

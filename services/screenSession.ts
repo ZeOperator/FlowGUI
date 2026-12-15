@@ -1,4 +1,5 @@
 import { GuiElement, Screen } from '../types';
+import { normalizeSettings } from './target';
 
 /** Undo steps kept for each open screen. */
 export const UNDO_LIMIT = 50;
@@ -9,9 +10,12 @@ export interface OpenScreen extends Screen {
   historyIndex: number;
 }
 
-/** Opens a saved or imported screen. Fields older versions stored (history, clipboard) are dropped here. */
+/**
+ * Opens a saved or imported screen. Fields older versions stored (history, clipboard) are dropped,
+ * and settings are brought up to date (see normalizeSettings).
+ */
 export const openScreen = ({ id, name, elements = [], settings }: Screen): OpenScreen =>
-  ({ id, name, elements, settings, history: [elements], historyIndex: 0 });
+  ({ id, name, elements, settings: normalizeSettings(settings), history: [elements], historyIndex: 0 });
 
 /** What gets saved and exported. */
 export const toDocument = ({ id, name, elements, settings }: OpenScreen): Screen =>

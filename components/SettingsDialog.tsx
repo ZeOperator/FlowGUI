@@ -3,6 +3,7 @@ const { useEffect } = React;
 import { ProjectSettings, ModLoader, McVersion } from '../types';
 import { X, Monitor, Cpu, Scaling, Palette } from 'lucide-react';
 import { ColorPickerPopover } from './ColorPicker';
+import { MOD_ID_PATTERN, PACKAGE_PATTERN, versionsFor, withLoader } from '../services/target';
 
 interface SettingsDialogProps {
   settings: ProjectSettings;
@@ -14,6 +15,10 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({ settings, onSave, onClo
   const [localSettings, setLocalSettings] = React.useState<ProjectSettings>(settings);
   const [guiScale, setGuiScale] = React.useState(2);
   const [baseRes, setBaseRes] = React.useState({ w: 1920, h: 1080 });
+  const modIdError = MOD_ID_PATTERN.test(localSettings.modId) ? null
+    : 'Lowercase letters, digits and underscores, starting with a letter (2 to 64 characters).';
+  const packageError = PACKAGE_PATTERN.test(localSettings.packageName) ? null
+    : 'A Java package such as com.example.mymod.gui';
 
   // Update logical size when base res or scale changes
   const updateResolution = (w: number, h: number, scale: number) => {
@@ -50,10 +55,10 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({ settings, onSave, onClo
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-300">Mod Loader / Platform</label>
+                <label className="block text-xs font-medium text-gray-300">Loader</label>
                 <select
                   value={localSettings.loader}
-                  onChange={(e) => setLocalSettings({ ...localSettings, loader: e.target.value as ModLoader })}
+                  onChange={(e) => setLocalSettings(withLoader(localSettings, e.target.value as ModLoader))}
                   className="w-full bg-mc-bg border border-mc-border rounded px-3 py-2 text-sm text-white outline-none focus:border-mc-accent transition-colors"
                 >
                   {Object.values(ModLoader).map(loader => (
@@ -69,7 +74,7 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({ settings, onSave, onClo
                   onChange={(e) => setLocalSettings({ ...localSettings, version: e.target.value as McVersion })}
                   className="w-full bg-mc-bg border border-mc-border rounded px-3 py-2 text-sm text-white outline-none focus:border-mc-accent transition-colors"
                 >
-                  {Object.values(McVersion).map(ver => (
+                  {versionsFor(localSettings.loader).map(ver => (
                     <option key={ver} value={ver}>{ver}</option>
                   ))}
                 </select>
@@ -85,6 +90,39 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({ settings, onSave, onClo
                 className="w-full bg-mc-bg border border-mc-border rounded px-3 py-2 text-sm text-white outline-none focus:border-mc-accent font-mono"
                 placeholder="MyScreen"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label htmlFor="mod-id" className="block text-xs font-medium text-gray-300">Mod ID</label>
+                <input
+                  id="mod-id"
+                  type="text"
+                  value={localSettings.modId}
+                  onChange={(e) => setLocalSettings({ ...localSettings, modId: e.target.value })}
+                  aria-invalid={!!modIdError}
+                  aria-describedby={modIdError ? 'mod-id-error' : undefined}
+                  className={`w-full bg-mc-bg border rounded px-3 py-2 text-sm text-white outline-none focus:border-mc-accent font-mono ${modIdError ? 'border-red-500' : 'border-mc-border'}`}
+                  placeholder="modid"
+                />
+                {modIdError && <p id="mod-id-error" className="text-[11px] text-red-400">{modIdError}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="package-name" className="block text-xs font-medium text-gray-300">Package</label>
+                <input
+                  id="package-name"
+                  type="text"
+                  value={localSettings.packageName}
+                  onChange={(e) => setLocalSettings({ ...localSettings, packageName: e.target.value.trim() })}
+                  aria-invalid={!!packageError}
+                  aria-describedby="package-help"
+                  className={`w-full bg-mc-bg border rounded px-3 py-2 text-sm text-white outline-none focus:border-mc-accent font-mono ${packageError ? 'border-red-500' : 'border-mc-border'}`}
+                  placeholder="com.example.mymod.gui"
+                />
+                <p id="package-help" className={`text-[11px] ${packageError ? 'text-red-400' : 'text-gray-400'}`}>
+                  {packageError ?? 'Leave empty to write no package line.'}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -158,7 +196,7 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({ settings, onSave, onClo
               <Scaling size={24} className="text-blue-400" />
               <div className="flex-1">
                 <div className="flex items-center justify-between">
-                  <label htmlFor="responsive-chk" className="text-sm font-medium text-white cursor-pointer select-none">Adaptive Resolution</label>
+                  <label htmlFor="responsive-chk" className="text-sm font-medium text-white cursor-pointer select-none">Responsive layout</label>
                   <input
                     id="responsive-chk"
                     type="checkbox"
@@ -184,7 +222,8 @@ const SettingsDialog: React.FC<SettingsDialogProps> = ({ settings, onSave, onClo
           </button>
           <button
             onClick={() => { onSave(localSettings); onClose(); }}
-            className="px-6 py-2 bg-mc-accent hover:bg-blue-600 text-white font-medium rounded shadow-lg transition-colors text-sm"
+            disabled={!!modIdError || !!packageError}
+            className="px-6 py-2 bg-mc-accent hover:bg-blue-600 text-white font-medium rounded shadow-lg transition-colors text-sm disabled:opacity-40 disabled:hover:bg-mc-accent disabled:cursor-not-allowed"
           >
             Apply Settings
           </button>

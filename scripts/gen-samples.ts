@@ -1,9 +1,10 @@
-// Writes an "every element" test screen for each supported loader/version, so the generated
-// Java can be compiled in a real MDK. Run: npm run samples [outDir]   (default: samples/)
+// Writes an "every element" test screen for loader/version pairs that cover every version gate in the
+// generator, so the output can be compiled in a real MDK. Run: npm run samples [outDir]   (default: samples/)
 // Each file is <outDir>/<Loader>-<version>/<Class>.java in package com.example.flowtest.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { generateJavaCode } from '../services/codeGenerator';
+import { DEFAULT_SETTINGS } from '../services/target';
 import { ActionType, ElementType, EventType, GuiElement, McVersion, ModLoader, ProjectSettings } from '../types';
 
 const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
@@ -40,21 +41,25 @@ const ELEMENTS: GuiElement[] = [
   el(ElementType.DROPDOWN, 130, 195, 100, 20, { label: 'Select...', options: ['One', 'Two'] }),
 ];
 
-const TARGETS: Array<[ModLoader, McVersion]> = [
-  [ModLoader.FORGE, McVersion.V1_20_1],
-  [ModLoader.NEOFORGE, McVersion.V1_21],
-  [ModLoader.FORGE, McVersion.V1_19_4],
-  [ModLoader.FORGE, McVersion.V1_18_2],
-  [ModLoader.FABRIC, McVersion.V1_21],
+// [loader, version, mod id of the test MDK]
+const TARGETS: Array<[ModLoader, McVersion, string]> = [
+  [ModLoader.FORGE, McVersion.V1_20_1, 'template_mod'],
+  [ModLoader.NEOFORGE, McVersion.V1_21, 'examplemod'],
+  [ModLoader.FORGE, McVersion.V1_20_4, 'examplemod'],
+  [ModLoader.FORGE, McVersion.V1_19_4, 'template_mod'],
+  [ModLoader.FORGE, McVersion.V1_18_2, 'template_mod'],
+  [ModLoader.FABRIC, McVersion.V1_21, 'template_mod'],
 ];
 
 const outDir = process.argv[2] ?? 'samples';
-for (const [loader, version] of TARGETS) {
+for (const [loader, version, modId] of TARGETS) {
   const dir = join(outDir, `${loader}-${version}`);
   mkdirSync(dir, { recursive: true });
   for (const responsive of [false, true]) {
     const className = responsive ? 'FlowTestResponsive' : 'FlowTestFixed';
-    const settings: ProjectSettings = { loader, version, className, screenWidth: 480, screenHeight: 270, responsive };
+    const settings: ProjectSettings = {
+      ...DEFAULT_SETTINGS, loader, version, className, modId, packageName: 'com.example.flowtest', screenWidth: 480, screenHeight: 270, responsive,
+    };
     const elements = ELEMENTS.map(e => e.events?.[EventType.ON_CLICK]?.value === 'self'
       ? { ...e, events: click(ActionType.OPEN_SCREEN, 'screen') } : e);
     const java = generateJavaCode(elements, settings, [{ id: 'screen', settings: { className } }]);
@@ -63,10 +68,9 @@ for (const [loader, version] of TARGETS) {
     const count = (re: RegExp) => (java.match(re) ?? []).length;
     if (count(/{/g) !== count(/}/g)) throw new Error(`${dir}/${className}: unbalanced braces`);
     if (count(/pushPose\(\)/g) !== count(/popPose\(\)/g)) throw new Error(`${dir}/${className}: unbalanced pushPose/popPose`);
-    if (loader !== ModLoader.FABRIC && /\b(DrawContext|Text\.literal|TextFieldWidget|getMatrices)\b/.test(java))
-      throw new Error(`${dir}/${className}: Yarn name in Mojang-mapped output`);
+    if (/\b(DrawContext|Text\.literal|TextFieldWidget|getMatrices)\b/.test(java)) throw new Error(`${dir}/${className}: Yarn name in output`);
 
-    writeFileSync(join(dir, `${className}.java`), `package com.example.flowtest;\n\n${java}`);
+    writeFileSync(join(dir, `${className}.java`), java);
   }
   console.log(`wrote ${dir}`);
 }

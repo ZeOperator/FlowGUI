@@ -1,6 +1,6 @@
 import * as React from 'react';
 const { useState, useMemo, useEffect, useCallback, useRef } = React;
-import { GuiElement, ElementType, DEFAULT_ELEMENT_PROPS, AiFeedbackState, ProjectSettings, ModLoader, McVersion } from './types';
+import { GuiElement, ElementType, DEFAULT_ELEMENT_PROPS, AiFeedbackState, ProjectSettings } from './types';
 import Sidebar from './components/Sidebar';
 import Canvas from './components/Canvas';
 import Inspector from './components/Inspector';
@@ -9,24 +9,12 @@ import TabBar from './components/TabBar';
 import { generateJavaCode } from './services/codeGenerator';
 import { analyzeGuiWithGemini } from './services/geminiService';
 import { OpenScreen, openScreen, toDocument, record, step } from './services/screenSession';
+import { DEFAULT_SETTINGS } from './services/target';
 import { Play, PenTool, Undo, Redo } from 'lucide-react';
 
 const App: React.FC = () => {
   // Multi-screen state
-  const [screens, setScreens] = useState<OpenScreen[]>([openScreen({
-    id: '1',
-    name: 'Screen 1',
-    elements: [],
-    settings: {
-      loader: ModLoader.FABRIC,
-      version: McVersion.V1_20_4,
-      className: 'MyCustomScreen',
-      screenWidth: 427,
-      screenHeight: 240,
-      responsive: true,
-      backgroundColor: '#000000'
-    }
-  })]);
+  const [screens, setScreens] = useState<OpenScreen[]>([openScreen({ id: '1', name: 'Screen 1', elements: [], settings: DEFAULT_SETTINGS })]);
   const [clipboard, setClipboard] = useState<GuiElement | null>(null);
 
   const [activeScreenId, setActiveScreenId] = useState('1');
@@ -245,7 +233,7 @@ const App: React.FC = () => {
       id: newId,
       name: `Screen ${screens.length + 1}`,
       elements: [],
-      settings: { ...screens[0].settings, className: `Screen${screens.length + 1}` }
+      settings: { ...activeScreen.settings, className: `Screen${screens.length + 1}` } // keeps loader, version, Mod ID, package
     });
     setScreens(prev => [...prev, newScreen]);
     setActiveScreenId(newId);

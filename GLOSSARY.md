@@ -33,8 +33,16 @@ _Avoid_: history file
 ### Generating
 
 **Loader**:
-The mod platform the generated code is for: Forge, NeoForge, Fabric or Quilt.
+The mod platform the generated code is for: Forge, NeoForge, Fabric or Quilt. Quilt gets the same code as Fabric.
 _Avoid_: platform, framework
+
+**Target**:
+A loader and Minecraft version pair that a screen is generated for, such as Forge 1.20.1. Not every pair exists: NeoForge starts at 1.20.1.
+_Avoid_: environment, platform
+
+**Mod ID**:
+The id of the mod the screen belongs to. Generated code uses it to find the screen's images in that mod's assets.
+_Avoid_: namespace, modid constant
 
 **Mojang names**:
 Minecraft's official class and method names (`GuiGraphics`, `Component`, `EditBox`). All generated code uses them, for every loader.

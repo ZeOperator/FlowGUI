@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { GuiElement, ProjectSettings } from "../types";
+import { GuiElement, McVersion, ProjectSettings } from "../types";
+import { atLeast } from "./target";
 
 export const analyzeGuiWithGemini = async (elements: GuiElement[], settings: ProjectSettings): Promise<string> => {
   if (!process.env.API_KEY) {
@@ -19,14 +20,14 @@ export const analyzeGuiWithGemini = async (elements: GuiElement[], settings: Pro
   const prompt = `
     You are an expert Minecraft Mod Developer.
     The user is working with: ${settings.loader} for version ${settings.version}.
-    They have "Adaptive Resolution" mode ${settings.responsive ? 'ENABLED' : 'DISABLED'}.
+    They have "Responsive layout" mode ${settings.responsive ? 'ENABLED' : 'DISABLED'}.
     
     GUI Elements:
     ${elementSummary}
 
     Please provide a technical review:
     1. **Implementation Details**: How to implement this in ${settings.loader}? 
-       ${settings.loader.includes('LWJGL') ? 'Focus on raw GL11 calls, VBOs, or legacy Gui methods.' : `Focus on ${settings.version === '1.20.4' ? 'DrawContext' : 'MatrixStack'}.`}
+       Use Mojang names (the generated code does) and focus on ${atLeast(settings.version, McVersion.V1_20_1) ? 'GuiGraphics' : 'PoseStack'}.
     2. **Responsiveness**: The user ${settings.responsive ? 'wants' : 'does NOT want'} the GUI to adapt to screen size. Review the logic for calculating X/Y positions based on \`this.width\` and \`this.height\`.
     3. **Modern Aesthetics**: If they used rounded corners or transparency, explain the specific GL calls (e.g. \`glBlendFunc\`) or shaders needed for ${settings.version}.
     

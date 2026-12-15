@@ -2,7 +2,7 @@
 
 ![FlowGUI Banner](https://github.com/FlowAppsTeam/FlowGUI/raw/main/icon.png)
 
-FlowGUI is a powerful visual editor for creating and designing Minecraft modding GUIs with an intuitive drag-and-drop interface. It generates clean, production-ready Java code for popular mod loaders like Fabric and Forge.
+FlowGUI is a powerful visual editor for creating and designing Minecraft modding GUIs with an intuitive drag-and-drop interface. It generates the Java screen class for Forge, NeoForge, Fabric and Quilt.
 
 ## ✨ Features
 
@@ -12,7 +12,7 @@ FlowGUI is a powerful visual editor for creating and designing Minecraft modding
 - 🎯 **Responsive Design**: Design GUIs that work across different screen sizes
 - 🤖 **AI-Powered Assistance**: Get smart suggestions and code completions
 - 📦 **Multi-Screen Support**: Manage multiple GUI screens in a single project
-- 🛠 **Mod Loader Support**: Generate code for Fabric, Forge, and more
+- 🛠 **Loader Support**: Forge, NeoForge, Fabric and Quilt, Minecraft 1.18.2 to 1.21
 - 📝 **Custom Styling**: Fine-tune every aspect of your GUI elements
 - 🔄 **Version Control Ready**: Clean, maintainable code output
 
@@ -50,21 +50,26 @@ FlowGUI/
 5. **Generate Code**: Click the "Generate Code" button to get the Java code
 6. **Export**: Save your project or export the generated code
 
-## Forge/NeoForge support
+## Generated code
 
-Forge and NeoForge code uses official Mojang names (`GuiGraphics`, `Component`, `EditBox`, ...). Fabric code uses Yarn names (`DrawContext`, `Text`, ...).
+Every loader gets the same class, written in official Mojang names (`GuiGraphics`, `Component`, `EditBox`, ...); see [docs/adr/0001](docs/adr/0001-mojang-names-only.md). Fabric and Quilt projects must build with Mojang mappings: `mappings loom.officialMojangMappings()` in `build.gradle`.
+
+Versions: 1.18.2, 1.19.4, 1.20.1, 1.20.4 and 1.21. NeoForge starts at 1.20.1. Set the **Mod ID** and **Package** in Project Settings; the generated file starts with your `package` line and uses your mod id for images.
 
 The all-elements test screen (`npm run samples`) compiles against:
 
 | Loader | Minecraft | Built with |
 |---|---|---|
 | Forge | 1.20.1 | 47.4.10 |
+| Forge | 1.20.4 | 49.2.13 |
 | NeoForge | 1.21.1 (pick "1.21") | 21.1.176 |
 | Forge | 1.19.4 | 45.4.5 |
 | Forge | 1.18.2 | 40.3.12 |
-| Fabric | 1.21.1 (pick "1.21") | Yarn 1.21.1+build.3 |
+| Fabric | 1.21.1 (pick "1.21") | Loom, Mojang mappings |
 
-Forge 1.16.5 is generated but has not been compiled. On Forge 1.20.1 and NeoForge 1.21.1 both layouts were also opened in `runClient`: they render without errors, images keep their transparency, panels sit behind widgets, and tooltips draw on top.
+On Forge 1.20.1 and NeoForge 1.21.1 both layouts were also opened in `runClient`: they render without errors, images keep their transparency, panels sit behind widgets, and tooltips draw on top.
+
+`npm run check` runs the asserts for saved files, undo history and target rules.
 
 Known gaps:
 
@@ -73,8 +78,7 @@ Known gaps:
 - **DROPDOWN**: drawn only. Opening, closing and clicking options are not generated.
 - **BUTTON with an image**: generates a plain `Button`, not an `ImageButton` or `WidgetSprites` button.
 - **GLOW and BORDER_PULSE hover effects**: generate a comment only.
-- **Uploaded images**: referenced as `MOD_ID:textures/gui/<name>.png`. Set `MOD_ID` and copy the PNG into your mod's assets.
-- **Package line**: the generated file has no `package` line. Add your own.
+- **Uploaded images**: referenced as `MOD_ID:textures/gui/<name>.png`. Copy the PNG to the path the generated comment gives.
 - **Responsive layout**: each element is anchored on its own (left, center or right third of the design). Elements inside a panel do not follow the panel, and on a window smaller than the design size, elements anchored to different thirds can overlap.
 
 ## 🤖 AI Features

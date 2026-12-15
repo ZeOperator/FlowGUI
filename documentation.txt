@@ -24,9 +24,9 @@ FlowGUI is a desktop application built with Electron. Once installed, you can im
 When you open FlowGUI, you start with a default "Screen 1". You can configure your project settings immediately to match your target Minecraft version and Mod Loader.
 
 1. Click the **Settings** gear icon in the Sidebar.
-2. Select your **Mod Loader** (Fabric, Forge, NeoForge, Quilt, or Legacy LWJGL 2).
-3. Select your **Minecraft Version** (1.8.9 up to 1.21).
-4. Set your **Class Name** (e.g., `MyCustomScreen`).
+2. Select your **Loader** (Forge, NeoForge, Fabric or Quilt).
+3. Select your **Minecraft Version** (1.18.2 up to 1.21; NeoForge starts at 1.20.1).
+4. Set your **Class Name** (e.g., `MyCustomScreen`), **Mod ID** and **Package**.
 
 ---
 
@@ -109,14 +109,13 @@ FlowGUI generates production-ready Java code in real-time.
 2. **Copy Code**: Click the Copy button to copy the entire class to your clipboard.
 3. **Structure**: The generated code includes:
     - **Imports**: Correctly selected based on your Loader/Version.
-    - **Class Definition**: Extends `Screen` or `GuiScreen`.
+    - **Class Definition**: Extends `Screen`.
     - **Init Method**: Initializes widgets and layouts.
     - **Render Method**: Handles drawing, including custom effects like gradients and rotation.
 
 **Supported APIs:**
-- Fabric / Quilt / NeoForge (Modern)
-- Forge (1.16+)
-- Legacy MCP (1.8.9 - 1.12.2)
+- Forge 1.18.2 to 1.21, NeoForge 1.20.1 to 1.21, Fabric and Quilt 1.18.2 to 1.21.
+- All code uses Mojang names; Fabric and Quilt projects need Mojang mappings (`mappings loom.officialMojangMappings()`).
 
 ---
 
