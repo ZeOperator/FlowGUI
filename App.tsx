@@ -1,6 +1,6 @@
 import * as React from 'react';
 const { useState, useMemo, useEffect, useCallback, useRef } = React;
-import { GuiElement, ElementType, DEFAULT_ELEMENT_PROPS, AiFeedbackState, ProjectSettings, ModLoader, McVersion, Screen } from './types';
+import { GuiElement, ElementType, DEFAULT_ELEMENT_PROPS, AiFeedbackState, ProjectSettings, ModLoader, McVersion } from './types';
 import Sidebar from './components/Sidebar';
 import Canvas from './components/Canvas';
 import Inspector from './components/Inspector';
@@ -8,11 +8,12 @@ import SettingsDialog from './components/SettingsDialog';
 import TabBar from './components/TabBar';
 import { generateJavaCode } from './services/codeGenerator';
 import { analyzeGuiWithGemini } from './services/geminiService';
+import { OpenScreen, openScreen, toDocument, record, step } from './services/screenSession';
 import { Play, PenTool, Undo, Redo } from 'lucide-react';
 
 const App: React.FC = () => {
   // Multi-screen state
-  const [screens, setScreens] = useState<Screen[]>([{
+  const [screens, setScreens] = useState<OpenScreen[]>([openScreen({
     id: '1',
     name: 'Screen 1',
     elements: [],
@@ -24,11 +25,9 @@ const App: React.FC = () => {
       screenHeight: 240,
       responsive: true,
       backgroundColor: '#000000'
-    },
-    history: [[]],
-    historyIndex: 0,
-    clipboard: null
-  }]);
+    }
+  })]);
+  const [clipboard, setClipboard] = useState<GuiElement | null>(null);
 
   const [activeScreenId, setActiveScreenId] = useState('1');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -51,7 +50,7 @@ const App: React.FC = () => {
     window.electron.storage.loadScreens()
       .then((savedScreens) => {
         if (cancelled || !savedScreens || savedScreens.length === 0) return;
-        setScreens(savedScreens);
+        setScreens(savedScreens.map(openScreen));
         setActiveScreenId(savedScreens[0].id);
       })
       .catch((err) => {
@@ -73,7 +72,7 @@ const App: React.FC = () => {
     if (!persistenceAvailable || !window.electron?.storage?.saveScreens) return;
     if (!hasHydratedScreensRef.current) return;
 
-    window.electron.storage.saveScreens(screens).catch((err) => {
+    window.electron.storage.saveScreens(screens.map(toDocument)).catch((err) => {
       console.error('[SCREEN STORAGE] Failed to save screens', err);
     });
   }, [screens, persistenceAvailable]);
@@ -92,7 +91,7 @@ const App: React.FC = () => {
     try {
       const savedScreens = await window.electron.storage.loadScreens();
       if (savedScreens && savedScreens.length > 0) {
-        setScreens(savedScreens);
+        setScreens(savedScreens.map(openScreen));
         setActiveScreenId(savedScreens[0].id);
       }
     } catch (err) {
@@ -129,7 +128,7 @@ const App: React.FC = () => {
   const handleExportScreen = useCallback(async () => {
     if (!persistenceAvailable || !window.electron?.storage?.exportScreen) return;
     try {
-      await window.electron.storage.exportScreen(activeScreen);
+      await window.electron.storage.exportScreen(toDocument(activeScreen));
     } catch (err) {
       console.error('[SCREEN STORAGE] Failed to export screen', err);
     }
@@ -141,7 +140,7 @@ const App: React.FC = () => {
       const importedScreen = await window.electron.storage.importScreen();
       if (importedScreen) {
         // Generate a new ID to avoid conflicts
-        const newScreen = { ...importedScreen, id: generateId() };
+        const newScreen = openScreen({ ...importedScreen, id: generateId() });
         setScreens(prev => [...prev, newScreen]);
         setActiveScreenId(newScreen.id);
       }
@@ -150,86 +149,36 @@ const App: React.FC = () => {
     }
   }, [persistenceAvailable]);
 
-  // Update active screen
-  const updateActiveScreen = (updates: Partial<Screen>) => {
-    setScreens(prev => prev.map(s =>
-      s.id === activeScreenId ? { ...s, ...updates } : s
-    ));
+  const updateActiveScreen = (update: (s: OpenScreen) => OpenScreen) => {
+    setScreens(prev => prev.map(s => s.id === activeScreenId ? update(s) : s));
   };
 
-  // Snapshot current elements to history
+  // Record the active screen's current elements as an undo step (after a drag or an Inspector edit)
   const snapshot = useCallback(() => {
-    setScreens(prev => prev.map(s => {
-      if (s.id !== activeScreenId) return s;
-
-      const newHistory = s.history.slice(0, s.historyIndex + 1);
-      newHistory.push(s.elements);
-
-      return {
-        ...s,
-        history: newHistory,
-        historyIndex: s.historyIndex + 1
-      };
-    }));
+    setScreens(prev => prev.map(s => s.id === activeScreenId ? record(s) : s));
   }, [activeScreenId]);
 
-  // Initial Snapshot
-  useEffect(() => {
-    if (activeScreen.historyIndex === 0 && activeScreen.history.length === 1 && activeScreen.history[0].length === 0 && activeScreen.elements.length > 0) {
-      snapshot();
-    }
-  }, [snapshot, activeScreen.elements.length, activeScreen.history.length, activeScreen.historyIndex]);
-
-  const undo = () => {
-    if (activeScreen.historyIndex > 0) {
-      const newIndex = activeScreen.historyIndex - 1;
-      updateActiveScreen({
-        historyIndex: newIndex,
-        elements: activeScreen.history[newIndex]
-      });
-    }
-  };
-
-  const redo = () => {
-    if (activeScreen.historyIndex < activeScreen.history.length - 1) {
-      const newIndex = activeScreen.historyIndex + 1;
-      updateActiveScreen({
-        historyIndex: newIndex,
-        elements: activeScreen.history[newIndex]
-      });
-    }
-  };
+  const undo = () => updateActiveScreen(s => step(s, -1));
+  const redo = () => updateActiveScreen(s => step(s, 1));
 
   const handleCopy = () => {
     const firstSelectedId = Array.from(selectedIds)[0];
     const selected = activeScreen.elements.find(el => el.id === firstSelectedId);
-    if (selected) {
-      updateActiveScreen({ clipboard: selected });
-    }
+    if (selected) setClipboard(selected);
   };
 
   const handlePaste = () => {
-    if (activeScreen.clipboard) {
-      const newId = generateId();
-      const newElement = {
-        ...activeScreen.clipboard,
-        id: newId,
-        x: activeScreen.clipboard.x + 10,
-        y: activeScreen.clipboard.y + 10,
-        variableName: `${activeScreen.clipboard.type.toLowerCase()}_${activeScreen.elements.length + 1}`
-      };
-      const newElements = [...activeScreen.elements, newElement];
-
-      const newHistory = activeScreen.history.slice(0, activeScreen.historyIndex + 1);
-      newHistory.push(newElements);
-
-      updateActiveScreen({
-        elements: newElements,
-        history: newHistory,
-        historyIndex: activeScreen.historyIndex + 1
-      });
-      setSelectedIds(new Set([newId]));
-    }
+    if (!clipboard) return;
+    const newId = generateId();
+    const newElement = {
+      ...clipboard,
+      id: newId,
+      x: clipboard.x + 10,
+      y: clipboard.y + 10,
+      variableName: `${clipboard.type.toLowerCase()}_${activeScreen.elements.length + 1}`
+    };
+    updateActiveScreen(s => record(s, [...s.elements, newElement]));
+    setSelectedIds(new Set([newId]));
   };
 
   const handleAddElement = (type: ElementType, extraProps: Partial<GuiElement> = {}) => {
@@ -264,69 +213,40 @@ const App: React.FC = () => {
       ...defaults.shadow && { shadow: defaults.shadow }
     };
 
-    const newElements = [...activeScreen.elements, newElement];
-    const newHistory = activeScreen.history.slice(0, activeScreen.historyIndex + 1);
-    newHistory.push(newElements);
-
-    updateActiveScreen({
-      elements: newElements,
-      history: newHistory,
-      historyIndex: activeScreen.historyIndex + 1
-    });
+    updateActiveScreen(s => record(s, [...s.elements, newElement]));
     setSelectedIds(new Set([id]));
   };
 
+  // Not recorded: callers snapshot when the edit is committed (drag end, field blur)
   const handleUpdateElement = (id: string, updates: Partial<GuiElement>) => {
-    // If updating position and multiple selected, calculate delta and apply to all
-    if ((updates.x !== undefined || updates.y !== undefined) && selectedIds.size > 1 && selectedIds.has(id)) {
-      const element = activeScreen.elements.find(el => el.id === id);
-      if (element) {
+    updateActiveScreen(s => {
+      // If updating position and multiple selected, move every selected element by the same delta
+      const element = s.elements.find(el => el.id === id);
+      if (element && (updates.x !== undefined || updates.y !== undefined) && selectedIds.size > 1 && selectedIds.has(id)) {
         const deltaX = updates.x !== undefined ? updates.x - element.x : 0;
         const deltaY = updates.y !== undefined ? updates.y - element.y : 0;
-
-        updateActiveScreen({
-          elements: activeScreen.elements.map(el =>
-            selectedIds.has(el.id) ? { ...el, x: el.x + deltaX, y: el.y + deltaY } : el
-          )
-        });
-        return;
+        return { ...s, elements: s.elements.map(el => selectedIds.has(el.id) ? { ...el, x: el.x + deltaX, y: el.y + deltaY } : el) };
       }
-    }
-
-    // Single element update or non-position update
-    updateActiveScreen({
-      elements: activeScreen.elements.map(el => el.id === id ? { ...el, ...updates } : el)
+      return { ...s, elements: s.elements.map(el => el.id === id ? { ...el, ...updates } : el) };
     });
   };
 
   const handleDeleteElement = (id?: string) => {
     // If id is provided, delete that one. Otherwise delete all selected.
     const idsToDelete = id ? new Set([id]) : selectedIds;
-    const newElements = activeScreen.elements.filter(el => !idsToDelete.has(el.id));
-    const newHistory = activeScreen.history.slice(0, activeScreen.historyIndex + 1);
-    newHistory.push(newElements);
-
-    updateActiveScreen({
-      elements: newElements,
-      history: newHistory,
-      historyIndex: activeScreen.historyIndex + 1
-    });
-
+    updateActiveScreen(s => record(s, s.elements.filter(el => !idsToDelete.has(el.id))));
     setSelectedIds(new Set());
   };
 
   // Tab management
   const handleNewTab = () => {
     const newId = generateId();
-    const newScreen: Screen = {
+    const newScreen = openScreen({
       id: newId,
       name: `Screen ${screens.length + 1}`,
       elements: [],
-      settings: { ...screens[0].settings, className: `Screen${screens.length + 1}` },
-      history: [[]],
-      historyIndex: 0,
-      clipboard: null
-    };
+      settings: { ...screens[0].settings, className: `Screen${screens.length + 1}` }
+    });
     setScreens(prev => [...prev, newScreen]);
     setActiveScreenId(newId);
     setSelectedIds(new Set());
@@ -409,7 +329,7 @@ const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedIds, isPreview, activeScreen.elements, activeScreen.historyIndex, activeScreen.clipboard]);
+  }, [selectedIds, isPreview, activeScreen.elements, activeScreen.historyIndex, clipboard]);
 
   const handleAnalyze = async () => {
     setAiState({ isLoading: true, content: null, error: null });
@@ -422,7 +342,7 @@ const App: React.FC = () => {
   };
 
   const handleSaveSettings = (newSettings: ProjectSettings) => {
-    updateActiveScreen({ settings: newSettings });
+    updateActiveScreen(s => ({ ...s, settings: newSettings }));
     setShowSettings(false);
   };
 

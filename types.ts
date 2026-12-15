@@ -46,14 +46,12 @@ export interface ProjectSettings {
   backgroundColor?: string;
 }
 
+/** A saved screen document. Undo history and the clipboard are session state (services/screenSession.ts). */
 export interface Screen {
   id: string;
   name: string;
   elements: GuiElement[];
   settings: ProjectSettings;
-  history: GuiElement[][];
-  historyIndex: number;
-  clipboard: GuiElement | null;
 }
 
 export interface GradientConfig {
